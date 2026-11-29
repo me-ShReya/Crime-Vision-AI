@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Large or regenerable data
+backend/weights/
+backend/evidence_vault/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Build artifacts
+build/
+dist/
+frontend/dist/
+
+# Node
+node_modules/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
