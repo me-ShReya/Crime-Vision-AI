@@ -120,7 +120,7 @@ services:
       stream:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://localhost:8000/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8000/health >/dev/null || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -150,7 +150,7 @@ services:
   seed:
     build: .
     profiles: ["demo"]
-    command: ["python", "scripts/seed.py", "--no-analyze"]
+    command: ["python", "backend/scripts/seed.py", "--no-analyze"]
     environment: *app-env
     volumes: *app-volumes
     depends_on:
