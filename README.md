@@ -38,11 +38,16 @@ Login: `examiner@crimevision.local` / `Demo#2026` (or `admin@crimevision.local`)
 ## Verification
 
 ```powershell
-.\backend\.venv\Scripts\python.exe -m pytest                     # 86 tests, no model loads
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q                         # 86 tests, no model loads
+cd ..
 .\backend\.venv\Scripts\python.exe backend\scripts\day0_gate.py  # 8 checkpoints + polarity (downloads once)
 .\backend\.venv\Scripts\python.exe backend\scripts\smoke_test.py # 13 real module runs + PDF, ~207 s
 docker compose config --quiet                                   # distributed stack syntax
 ```
+
+Run `pytest` from `backend/` so its isolated scratch-database bootstrap is
+applied before application imports.
 
 `day0_gate.json` and `deepfake_selection.json` in `backend/weights/` are the
 measurement record. `DECISIONS.md` explains every model choice and rejection.
@@ -146,5 +151,5 @@ and BLIP captions are English-only. The deterministic pattern extractors are
 strongest for Latin script and report a script hint instead of pretending to
 have identified a language.
 
-See `BLUEPRINT.md` for the authoritative specification and
-`Crime-Vision-AI-Blueprint-v2.0.pdf` for the print-ready edition.
+See `BLUEPRINT.md` for the authoritative, evaluator-friendly specification and
+`Crime-Vision-AI-Blueprint-v2.0.pdf` for the print-ready Explained edition.

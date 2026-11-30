@@ -217,6 +217,19 @@ host with independent replica counts. It does **not** make the system a
 production forensic platform: latency is unchanged, model validation is absent,
 and continuous real-time CCTV remains out of scope.
 
+## Blueprint explainer edition
+
+`BLUEPRINT.md` was rewritten as an as-built, evaluator-friendly guide rather
+than a historical delivery plan. It now includes a plain-language glossary,
+six architecture figures, a purpose-and-relationship map for every major
+technology, an eleven-module catalog, a shared-model architecture, evaluator
+questions, and explicit claim-discipline rules. The print-ready Explained
+edition keeps the filename `Crime-Vision-AI-Blueprint-v2.0.pdf` and supersedes
+the earlier plan-style v2.0 document. Two documentation inaccuracies found
+during this pass were also corrected: `face_match` emits `faces.a`/`faces.b`,
+and the spectral path uses a 48 kHz decoded signal while Whisper handles its
+own resampling.
+
 ## References
 
 Verified: Tamer et al., *SciNexuses* 3:138–151, DOI 10.61356/j.scin.2026.3679;

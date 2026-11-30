@@ -28,9 +28,9 @@ BUILD = ROOT / "build"
 OUT = ROOT / "Crime-Vision-AI-Blueprint-v2.0.pdf"
 
 TITLE = "Crime Vision AI"
-SUBTITLE = "Multimodal Forensic Analysis Platform"
-EDITION = "Revised Architecture &amp; 3-Day MVP Blueprint"
-VERSION = "Version 2.0"
+SUBTITLE = "Self-Hosted, CPU-Only Forensic Decision Support"
+EDITION = "Evaluator-Friendly Architecture &amp; Implementation Blueprint"
+VERSION = "Version 2.0 - Explained Edition"
 AUTHOR = "Crime Vision AI Project"
 
 # --------------------------------------------------------------------------
@@ -289,7 +289,7 @@ FOOTER = """
 <table style="width:100%;border:0;font-size:7.6px;color:#829ab1;
               font-family:Segoe UI,Arial,sans-serif;padding:0 15mm;">
   <tr>
-    <td style="text-align:left;border:0;">Crime Vision AI &mdash; Revised Blueprint v2.0</td>
+    <td style="text-align:left;border:0;">Crime Vision AI &mdash; Explained Blueprint v2.0</td>
     <td style="text-align:right;border:0;">Page <span class="pageNumber"></span> of <span class="totalPages"></span></td>
   </tr>
 </table>
@@ -330,7 +330,7 @@ def parse_source(text: str) -> tuple[dict[str, str], str, str]:
 
 
 def build_cover(meta: dict[str, str]) -> str:
-    order = ["Supersedes", "Constraints", "Budget", "Guiding principle"]
+    order = ["Audience", "Supersedes", "Constraints", "Status", "Guiding principle"]
     rows = []
     for key in order:
         if key in meta:
@@ -339,7 +339,7 @@ def build_cover(meta: dict[str, str]) -> str:
                 f"<td>{html.escape(meta[key])}</td></tr>"
             )
     rows.append(
-        "<tr><th>Status</th><td>Implementation-ready &mdash; supersedes v1 in full</td></tr>"
+        "<tr><th>Edition note</th><td>Documents the implemented system, not the original plan</td></tr>"
     )
     today = dt.date.today().strftime("%d %B %Y")
     rows.append(f"<tr><th>Generated</th><td>{today}</td></tr>")
@@ -367,8 +367,8 @@ def build_cover(meta: dict[str, str]) -> str:
       synthetic; no real biometric or genetic material is processed.
     </div>
     <div class="generated">
-      CPU-first &middot; fully offline &middot; 5/5 modality coverage &middot;
-      single developer &middot; 31 focused hours
+      CPU-only &middot; self-hosted models &middot; hash-first chain of custody &middot;
+      11 registered analysis modules &middot; Docker Compose scale-out
     </div>
   </div>
 </div>
@@ -582,9 +582,9 @@ async def main() -> None:
     try:
         writer.add_metadata(
             {
-                "/Title": f"{TITLE} — Revised Architecture & 3-Day MVP Blueprint v2.0",
+                "/Title": f"{TITLE} — Evaluator-Friendly Architecture Blueprint v2.0",
                 "/Author": AUTHOR,
-                "/Subject": "CPU-first multimodal forensic analysis platform; 3-day MVP plan",
+                "/Subject": "Self-hosted CPU-only forensic decision-support system; architecture and implementation guide",
                 "/Keywords": (
                     "forensic AI, chain of custody, face recognition, "
                     "image forensics, audio forensics, DNA phenotyping, MVP"
