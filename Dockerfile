@@ -34,7 +34,8 @@ RUN mkdir -p /app/backend/weights /app/backend/evidence_vault /app/backend/datas
     /app/backend/identity/incoming /app/backend/identity/enrolled
 
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD curl -fsS http://localhost:8000/health || exit 1
+# No image-level HEALTHCHECK: api/stream define one in Compose. A worker built
+# from this image does not serve HTTP, so an inherited curl check would mark it
+# unhealthy.
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

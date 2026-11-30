@@ -1208,6 +1208,7 @@ appendix records the architecture delivered under those choices.
 | Service | Responsibility | Scaling rule |
 |---|---|---|
 | `init` | Idempotent schema/custody-trigger bootstrap | Runs once before replicas start |
+| `gateway` | Nginx public entry point and WebSocket upgrade | Single host port; load-balances API/stream replicas |
 | `api` | Auth, custody, job creation, result/review/report APIs | Stateless; scale with request concurrency |
 | `stream` | CCTV REST batches, WebSocket frames, chat/timeline read paths | Stateless; scale with camera count |
 | `worker` | Runs analysis pipelines from the durable queue | Scale independently by CPU cores |
@@ -1229,6 +1230,9 @@ event after worker recovery.
   integrity.
 - `CV_WORKER_ENABLED=false` keeps API/stream replicas free of model memory.
   `CV_WORKER_THREADS` controls in-process module parallelism per worker pod.
+  The worker has no HTTP healthcheck; only API, stream, and gateway are probed.
+  Only the gateway binds a host port, so scaled replicas cannot collide on
+  `0.0.0.0:8000`.
 - `GET /api/system/deployment` reports mode, broker, database, worker id, queue
   depth, and active model locks.
 - `POST /api/cctv/batches` accepts up to `CV_CCTV_MAX_FRAMES_PER_BATCH` (4)

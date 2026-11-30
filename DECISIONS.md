@@ -206,6 +206,12 @@ added while preserving the local SQLite path.
 could not run because the Docker Desktop Linux daemon was not available in this
 environment; no built-image claim is made.
 
+A later deployment run exposed two Compose defects, both fixed: scaled API and
+stream replicas each tried to bind host port 8000, and the shared image-level
+healthcheck made the HTTP-less worker unhealthy. An Nginx gateway is now the
+only host-port listener, API/stream replicas expose port 8000 internally, and
+the worker explicitly disables healthchecks.
+
 This makes the "scalable forensic deployment" theme deployable on one Docker
 host with independent replica counts. It does **not** make the system a
 production forensic platform: latency is unchanged, model validation is absent,

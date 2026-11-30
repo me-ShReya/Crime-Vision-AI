@@ -4,6 +4,8 @@
 #   docker compose up -d --build --scale worker=2 --scale api=2 --scale stream=2
 #   docker compose --profile demo run --rm seed
 #
+# Browser access is through the nginx gateway on CV_API_PORT (default 8000).
+#
 # The host must provision backend/weights once before first inference. The
 # evidence vault is a shared named volume so every replica reads the same
 # immutable originals and derived artifacts.
@@ -66,8 +68,8 @@ services:
       CV_WORKER_ENABLED: "false"
       CV_WORKER_THREADS: "1"
     volumes: *app-volumes
-    ports:
-      - "${CV_API_PORT:-8000}:8000"
+    expose:
+      - "8000"
     depends_on:
       init:
         condition: service_completed_successfully
@@ -90,8 +92,8 @@ services:
       CV_WORKER_ENABLED: "false"
       CV_WORKER_THREADS: "1"
     volumes: *app-volumes
-    ports:
-      - "${CV_STREAM_PORT:-8001}:8000"
+    expose:
+      - "8000"
     depends_on:
       init:
         condition: service_completed_successfully
@@ -101,6 +103,24 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  gateway:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "${CV_API_PORT:-8000}:8000"
+    depends_on:
+      api:
+        condition: service_started
+      stream:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8000/health >/dev/null || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -122,6 +142,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # The worker is not an HTTP service; disable any inherited image check.
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   seed:

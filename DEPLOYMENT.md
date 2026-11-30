@@ -8,22 +8,27 @@ product.
 ## Architecture
 
 ```
-Browser ──> api (replicas) ──> Postgres  (custody, jobs, results, audit)
-              │                  ▲
-              │                  │ atomic claim (FOR UPDATE SKIP LOCKED)
-              └──> Redis Stream ──┘
-                                  │
-                             worker (replicas)
-                                  │
-                    shared evidence vault + model cache
+Browser ──> gateway (nginx, host :8000)
+              ├──> api (replicas) ──> Postgres (custody, jobs, results, audit)
+              │                        ▲
+              │                        │ atomic claim (FOR UPDATE SKIP LOCKED)
+              └──> stream (replicas) ──┘
+                     CCTV fast-batch / WebSocket frames
 
-stream (replicas) ──> CCTV fast-batch / WebSocket frames
+                             Redis Stream notifications
+                                      │
+                                 worker (replicas)
+                                      │
+                        shared evidence vault + model cache
 ```
 
 - **Postgres** is the system of record. Audit rows and evidence hashes are
   protected by database triggers in both SQLite and Postgres modes.
 - **Redis Streams** carry job notifications only. The durable job is the
   Postgres row, so a Redis outage slows dispatch but does not lose work.
+- **Gateway** is the only service bound to the host port. It load-balances API
+  and stream replicas, and proxies WebSocket upgrades. This avoids port
+  conflicts when replicas are scaled.
 - **API replicas** validate requests, enforce custody, write job rows, and
   publish notifications. They do not run inference.
 - **Worker replicas** claim jobs atomically, run one pipeline per module lock,
@@ -50,7 +55,12 @@ Copy-Item .env.example .env
 
 ## Start
 
+Run every command from the project root (`D:\D DRIVE DATA\My Projects\Crime Vision AI`).
+If you previously scaled services with fixed host ports, remove the stale
+containers first:
+
 ```powershell
+docker compose down --remove-orphans
 docker compose up -d --build
 docker compose ps
 ```
@@ -60,6 +70,9 @@ Scale replicas:
 ```powershell
 docker compose up -d --build --scale api=2 --scale worker=3 --scale stream=2
 ```
+
+Only the gateway binds host port 8000, so scaling API/stream replicas no longer
+causes `port is already allocated`.
 
 Seed demo users and cases without running models:
 

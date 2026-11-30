@@ -114,7 +114,9 @@ replay-mode fake results. An offline dataset drop zone and validator exist at
 
 The default `python`/SQLite path remains a single-machine deployment. For a
 multi-replica deployment, use `docker compose up -d --build` (see
-`DEPLOYMENT.md`). API and stream replicas are stateless; worker replicas claim
+`DEPLOYMENT.md`). An Nginx gateway is the only host-port listener, so replicas
+can be scaled without port conflicts. API and stream replicas are stateless;
+worker replicas claim
 jobs with `FOR UPDATE SKIP LOCKED` from Postgres, so jobs are durable and are
 not run twice. Set `CV_WORKER_THREADS` per worker replica and inspect
 `GET /api/system/deployment` for mode, broker, database, and queue depth.
