@@ -17,7 +17,7 @@ from . import __version__, worker
 from .config import PROJECT_DIR, settings
 from .db import init_db
 from .deps import get_db
-from .routers import analyze, auth, cases, evidence, reports, system
+from .routers import analyze, auth, cases, evidence, intelligence, reports, system
 
 logging.basicConfig(
     level=logging.INFO,
@@ -63,7 +63,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (auth, cases, evidence, analyze, reports, system):
+for module in (auth, cases, evidence, analyze, intelligence, reports, system):
     app.include_router(module.router, prefix=settings.api_prefix)
 
 

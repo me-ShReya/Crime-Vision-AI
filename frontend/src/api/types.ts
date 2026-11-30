@@ -126,6 +126,14 @@ export interface ResultMetrics {
       string,
       { status?: string; score?: number | null; faces_detected?: number }
     >;
+    summary?: string;
+    brief?: string;
+    captions?: { t: number; caption: string }[];
+    objects?: { class: string; position_m: number[]; size_m: number[] }[];
+    events?: Record<string, unknown>[];
+    correlations?: Record<string, unknown>[];
+    requested_language?: string | null;
+    translation_to_english?: boolean;
   };
   limitations: string[];
   warnings: string[];
@@ -179,11 +187,11 @@ export interface ReportInfo {
 }
 
 export const MODULES_BY_MODALITY: Record<Modality, string[]> = {
-  IMAGE: ["image_verify", "face_match", "identity_match"],
-  VIDEO: ["video_scan", "identity_match"],
-  AUDIO: ["audio_scan", "identity_match"],
-  DNA: ["genetic_screen"],
-  DOC: [],
+  IMAGE: ["image_verify", "face_match", "identity_match", "scene_describe", "forensic_timeline", "evidence_fusion"],
+  VIDEO: ["video_scan", "identity_match", "scene_describe", "scene_3d", "forensic_timeline", "evidence_fusion"],
+  AUDIO: ["audio_scan", "identity_match", "forensic_timeline", "evidence_fusion"],
+  DNA: ["genetic_screen", "forensic_timeline", "evidence_fusion"],
+  DOC: ["text_scan", "forensic_timeline", "evidence_fusion"],
 };
 
 export const MODULE_LABELS: Record<string, string> = {
@@ -193,4 +201,58 @@ export const MODULE_LABELS: Record<string, string> = {
   audio_scan: "Audio screening",
   genetic_screen: "Genetic screen",
   identity_match: "Enrolled identity (demo)",
+  scene_describe: "Scene description",
+  scene_3d: "Coarse 3D layout",
+  text_scan: "Pasted-text review",
+  forensic_timeline: "Forensic timeline",
+  evidence_fusion: "Multimodal fusion",
 };
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatResponse {
+  answer: string;
+  model: string;
+  provenance: string;
+  sources: Record<string, unknown>[];
+  disclaimer: string;
+  latency_ms: number;
+}
+
+export interface TimelineResponse {
+  events: {
+    timestamp: string;
+    evidence_id: number;
+    filename: string;
+    module: string;
+    label: string | null;
+    summary: string;
+    sha256: string;
+  }[];
+  correlations: Record<string, unknown>[];
+  disclaimer: string;
+}
+
+export interface CCTVFrameResponse {
+  case_id: number;
+  camera: string;
+  frame_sha256: string;
+  detections: { cls: string; conf: number; bbox: number[] }[];
+  summary: string;
+  disclaimer: string;
+  latency_ms: number;
+}
+
+export interface DeploymentInfo {
+  configured_workers: number;
+  active_workers: number;
+  queue_capacity: number;
+  queue_depth: number;
+  completed: number;
+  failed: number;
+  model_locks: Record<string, boolean>;
+  disclaimer: string;
+}

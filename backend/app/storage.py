@@ -30,6 +30,7 @@ EXT_BY_MIME: dict[str, str] = {
     "audio/ogg": ".ogg",
     "text/csv": ".csv",
     "application/vnd.ms-excel": ".csv",
+    "text/plain": ".txt",
 }
 
 FAMILY: dict[str, str] = {
@@ -45,12 +46,14 @@ FAMILY: dict[str, str] = {
     "audio/ogg": "audio",
     "text/csv": "text",
     "application/vnd.ms-excel": "text",
+    "text/plain": "text",
 }
 
 MODALITY_BY_FAMILY: dict[str, str] = {
     "image": "IMAGE",
     "video": "VIDEO",
     "audio": "AUDIO",
+    # Tabular genetic data stays DNA; free-form pasted notes are documents.
     "text": "DNA",
 }
 
@@ -100,6 +103,12 @@ def resolve_mime(head: bytes, declared: str | None) -> str | None:
     if declared in ("text/csv", "application/vnd.ms-excel"):
         return "text/csv" if _looks_like_text(head) else None
 
+    # Plain text has no magic bytes. The declaration is honoured only when the
+    # bytes decode as UTF-8 and contain no NUL, so binaries cannot masquerade as
+    # pasted notes.
+    if declared == "text/plain":
+        return "text/plain" if _looks_like_text(head) else None
+
     if detected is None:
         return None
 
@@ -116,6 +125,8 @@ def resolve_mime(head: bytes, declared: str | None) -> str | None:
 
 
 def modality_for(mime: str) -> str:
+    if mime == "text/plain":
+        return "DOC"
     return MODALITY_BY_FAMILY[FAMILY[mime]]
 
 

@@ -25,7 +25,14 @@ MODULE_MODALITIES: dict[str, tuple[str, ...]] = {
     "audio_scan": ("AUDIO",),
     "genetic_screen": ("DNA",),
     "identity_match": ("IMAGE", "VIDEO", "AUDIO"),
+    "scene_describe": ("IMAGE", "VIDEO"),
+    "scene_3d": ("VIDEO",),
+    "text_scan": ("DOC",),
+    "forensic_timeline": ("IMAGE", "VIDEO", "AUDIO", "DNA", "DOC"),
+    "evidence_fusion": ("IMAGE", "VIDEO", "AUDIO", "DNA", "DOC"),
 }
+
+ALL_MODALITIES = ("IMAGE", "VIDEO", "AUDIO", "DNA", "DOC")
 
 
 def _job_out(job: AnalysisJob) -> JobOut:
@@ -135,9 +142,14 @@ def _submit(
             module_name=module,
             status="QUEUED",
             params_json=json.dumps(
-                {"pair_evidence_id": payload.pair_evidence_id}
-                if module == "face_match"
-                else {}
+                {
+                    **payload.params,
+                    **(
+                        {"pair_evidence_id": payload.pair_evidence_id}
+                        if module == "face_match"
+                        else {}
+                    ),
+                }
             ),
         )
         db.add(job)

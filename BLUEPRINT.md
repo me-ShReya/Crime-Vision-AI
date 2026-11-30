@@ -1008,10 +1008,10 @@ crime-vision-ai/
 | 2 (Days 4–7) | 1:N gallery: `persons`, `face_embeddings`, NumPy brute-force cosine (FAISS only above ~50k). Not built: the enrolled-identity demo is deliberately 1:1 only. | Stable 1:1 |
 | 2 | Audio deepfake classifier (CNN-BiLSTM on mel-spectrograms) | Labelled dataset + GPU |
 | 2 | Video tracking (ByteTrack) + longer clips | GPU or ONNX optimization |
-| 3 (Days 8–14) | BLIP scene captioning, cross-modal timeline | GPU |
-| 3 | Local LLM case assistant via Ollama, strictly offline | — |
+| 3 (Days 8–14) | ~~BLIP scene captioning, cross-modal timeline~~ — delivered offline on CPU; see Appendix C | Small local checkpoints |
+| 3 | ~~Local LLM case assistant via Ollama, strictly offline~~ — delivered with local Qwen 0.5B, no Ollama service | Small local checkpoint |
 | 3 | Leaflet geo-triage map (cached tiles for offline) | — |
-| 3 | Three.js scene reconstruction | — |
+| 3 | ~~Three.js scene reconstruction~~ — replaced by a coarse monocular ground-plane sketch; true reconstruction remains out of scope | — |
 | 4 | Docker Compose, ONNX quantization, optional GPU profile | — |
 
 ---
@@ -1082,6 +1082,12 @@ A fabricated citation in a forensic submission is worse than a missing feature. 
 | `video_scan` | `frames_sampled`, `duration_s`, `classes`, `timeline`, `flagged_frames` |
 | `audio_scan` | `language`, `duration_s`, `segments`, `synthetic_suspicion`, `spectral` |
 | `genetic_screen` | `eye`, `hair`, `skin`, `missing_loci` |
+| `identity_match` | `analyses`, `profile` (only on successful 1:1 verification) |
+| `scene_describe` | `captions`, `summary`, `source` |
+| `scene_3d` | `objects`, `object_count`, `assumptions`, `frames_sampled` |
+| `text_scan` | `summary`, `keywords`, `time_references`, `language_hint` |
+| `forensic_timeline` | `events`, `correlations`, `window_s` |
+| `evidence_fusion` | `modality_matrix`, `links`, `brief`, `open_questions` |
 
 ## Appendix B — configuration defaults
 
@@ -1089,11 +1095,16 @@ A fabricated citation in a forensic submission is worse than a missing feature. 
 MAX_UPLOAD_BYTES       = 25 * 1024 * 1024
 ALLOWED_MIME           = {"image/jpeg","image/png","image/webp",
                           "video/mp4","video/quicktime",
-                          "audio/wav","audio/mpeg","audio/mp4",
-                          "text/csv"}
+                          "audio/wav","audio/mpeg","audio/mp4","audio/ogg",
+                          "text/csv","text/plain"}
 VIDEO_MAX_SECONDS      = 60
 VIDEO_MAX_FRAMES       = 12
 AUDIO_MAX_SECONDS      = 120
+TEXT_MAX_CHARS         = 20000
+CHAT_MAX_TOKENS        = 256
+CAPTION_MAX_TOKENS     = 40
+WORKER_THREADS         = 1       # CV_WORKER_THREADS; per-module locks
+QUEUE_MAX              = 8
 WHISPER_MODEL          = "base"
 WHISPER_COMPUTE        = "int8"
 FACE_MATCH_THRESHOLD   = 0.50   # calibrate Day 0
@@ -1104,10 +1115,86 @@ YOLO_CONF              = 0.45
 JWT_EXPIRY_HOURS       = 8
 MODULE_TIMEOUTS        = {"image_verify":180,"face_match":180,
                           "video_scan":300,"audio_scan":300,
-                          "genetic_screen":60}
+                          "genetic_screen":60,"identity_match":180,
+                          "scene_describe":300,"scene_3d":300,
+                          "text_scan":240,"forensic_timeline":180,
+                          "evidence_fusion":300}
+CAPTION_MODEL          = "Salesforce/blip-image-captioning-base"
+CHAT_MODEL             = "Qwen/Qwen2.5-0.5B-Instruct"
 DEMO_MODE              = "live"     # no replay fixtures; all results are computed
 ```
 
 ---
 
-*End of blueprint. Version 2.0. Supersedes v1 in full where the two conflict.*
+## Appendix C — Extended offline capability set (2026-11-30)
+
+This appendix records work added after the original three-day plan. It does not
+change the governance contract in §17: every output is decision support, never a
+verdict, and no capability here performs 1:N identity search or a criminal
+record lookup. The user explicitly chose **small local checkpoints** and a
+**coarse monocular layout** rather than true 3D reconstruction.
+
+### C.1 Registered modules
+
+| Module | Modalities | Implementation | Honest boundary |
+|---|---|---|---|
+| `scene_describe` | IMAGE, VIDEO | BLIP captions on an image or 8 sampled frames, with JSON + Markdown artifacts | English-only; no identity, intent or continuity |
+| `scene_3d` | VIDEO | YOLO detections projected to a camera-ground-plane sketch (1.6 m camera, 60° FOV, coarse class heights) | Heuristic, not photogrammetry, SfM or metrology |
+| `text_scan` | DOC | Immutable pasted-text ingest, deterministic extraction, local Qwen summary | Pattern rules are Latin-script-biased; a script hint is reported, not a language verdict |
+| `forensic_timeline` | all | Order case results and link observations within 5 s | Links have `confidence: null`; proximity is a lead |
+| `evidence_fusion` | all | Modality matrix, complementary/time links, grounded local brief | Never merges identities or infers causation |
+
+`identity_match` remains 1:1 and opt-in, applies to IMAGE, VIDEO and AUDIO, and
+is separate from `face_match` and `genetic_screen`.
+
+### C.2 New API surfaces
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/cases/{case_id}/text` | Paste a note; stored as immutable DOC evidence with SHA-256 and audit |
+| `POST /api/cases/{case_id}/chat` | Local grounded answer with cited source results and a disclaimer |
+| `GET /api/cases/{case_id}/timeline` | Case-wide event list and candidate time links |
+| `POST /api/cctv/frames` | Single transient frame analysis; returns detections and frame SHA-256 |
+| `WS /api/ws/cctv/{case_id}?token=...` | Token-authenticated frame stream; frames are never persisted |
+| `GET /api/system/deployment` | Worker/thread/lock counters for CPU scale-out planning |
+| `GET /api/system/modules` | Registry-derived module and modality whitelist |
+
+Analysis requests accept `params`; `audio_scan` uses `language` and `translate`,
+and the worker injects a read-only `case_events` digest into the two correlation
+modules so a caller cannot spoof the case index.
+
+### C.3 Worker and scaling
+
+A bounded pool of `CV_WORKER_THREADS` daemon threads (default 1) replaces the
+single worker. SQLite writes are serialised by one lock; calls into a given
+model are serialised by a per-module lock, so different modules can run in
+parallel without corrupting lazy torch/Whisper/YOLO singletons. A timed-out
+pipeline is abandoned rather than killed — Python cannot safely kill a thread
+mid-inference — and the leak is bounded by the module cap and logged. Horizontal
+scale-out means multiple CPU instances against the shared vault, not GPU
+offload.
+
+### C.4 Multilingual scope
+
+Whisper auto-detects speech language by default and accepts explicit
+`language` / `translate` parameters. Qwen covers 29+ languages for grounded
+chat and text summaries. BLIP captions are English-only. Deterministic
+extractors report a script hint (Latin, Devanagari, CJK, Arabic, Cyrillic)
+rather than claiming precise language identification.
+
+### C.5 Verification evidence
+
+- Unit tests: 84 passed, no model loads.
+- Day 0 gate: 8/8 sections, `failures: none`; BLIP cold caption 13.2 s, Qwen
+  cold answer 10.2 s. Both checkpoints are provisioned once with
+  `local_files_only=True` inference afterwards.
+- Smoke test: 13 real module runs plus a hash-stamped PDF in 137 s on this CPU.
+- Frontend: `tsc --noEmit && vite build` passes.
+- All provenance strings, limitation lists and decision-support labels are
+  asserted in tests and surfaced in the UI, the PDF dossier and
+  `GET /api/system/models`.
+
+---
+
+*End of blueprint. Version 2.0 plan with the 2026-11-30 extended appendix.
+Supersedes v1 in full where the two conflict.*

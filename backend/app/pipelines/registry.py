@@ -19,6 +19,11 @@ _MODULES = {
     "audio_scan": "audio_scan",
     "genetic_screen": "genetic_screen",
     "identity_match": "identity_match",
+    "scene_describe": "scene_describe",
+    "scene_3d": "scene_3d",
+    "text_scan": "text_scan",
+    "forensic_timeline": "forensic_timeline",
+    "evidence_fusion": "evidence_fusion",
 }
 
 

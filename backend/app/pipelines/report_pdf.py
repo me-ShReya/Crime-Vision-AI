@@ -49,6 +49,11 @@ MODULE_TITLES = {
     "video_scan": "Surveillance video scan",
     "audio_scan": "Audio transcription and screening",
     "genetic_screen": "Genetic pigmentation screen",
+    "scene_describe": "Scene description",
+    "scene_3d": "Coarse 3D scene layout",
+    "text_scan": "Pasted-text review",
+    "forensic_timeline": "Forensic timeline",
+    "evidence_fusion": "Multimodal evidence fusion",
 }
 
 
@@ -192,10 +197,12 @@ def _result_block(result: dict, vault: Path, styles) -> list:
         for line in warnings:
             flow.append(Paragraph(f"• {line}", styles["small"]))
 
+    heavy_keys = {
+        "timeline", "segments", "transcript", "face_scores", "events",
+        "correlations", "objects", "captions", "assumptions",
+    }
     summary = {
-        key: value
-        for key, value in outputs.items()
-        if key not in {"timeline", "segments", "transcript", "face_scores"}
+        key: value for key, value in outputs.items() if key not in heavy_keys
     }
     payload = json.dumps(summary, indent=1, default=str)
     if len(payload) > 1800:
@@ -206,6 +213,27 @@ def _result_block(result: dict, vault: Path, styles) -> list:
     if outputs.get("transcript"):
         flow.append(Paragraph("Transcript excerpt", styles["small"]))
         flow.append(Paragraph(outputs["transcript"][:900], styles["body"]))
+
+    for key, heading in (
+        ("summary", "Generated summary"),
+        ("brief", "Fusion brief"),
+    ):
+        value = outputs.get(key)
+        if isinstance(value, str) and value:
+            flow.append(Paragraph(heading, styles["small"]))
+            flow.append(Paragraph(value[:1400], styles["body"]))
+
+    for key, heading in (
+        ("captions", "Scene captions"),
+        ("correlations", "Candidate links"),
+        ("objects", "Estimated objects"),
+    ):
+        value = outputs.get(key)
+        if isinstance(value, list) and value:
+            flow.append(Paragraph(heading, styles["small"]))
+            for item in value[:6]:
+                text = json.dumps(item, default=str)[:260]
+                flow.append(Paragraph(f"• {text}", styles["small"]))
 
     return flow
 

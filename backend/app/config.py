@@ -52,12 +52,16 @@ class Settings(BaseSettings):
         "audio/ogg",
         "text/csv",
         "application/vnd.ms-excel",
+        "text/plain",
     }
 
     # --- module caps ---
     video_max_seconds: int = 60
     video_max_frames: int = 12
     audio_max_seconds: int = 120
+    text_max_chars: int = 20000
+    chat_max_history_chars: int = 12000
+    cctv_max_frames_per_batch: int = 4
 
     # --- model selection ---
     # Chosen by backend/scripts/pick_deepfake_model.py: 4/4 on the fixture set
@@ -69,6 +73,12 @@ class Settings(BaseSettings):
     whisper_model: str = "base"
     whisper_compute: str = "int8"
     yolo_weights: str = "yolov8n.pt"
+    # Small local checkpoints, provisioned once by Day 0. No cloud calls at
+    # runtime. BLIP captions are English-only; Qwen chat covers 29+ languages.
+    caption_model: str = "Salesforce/blip-image-captioning-base"
+    chat_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
+    caption_max_tokens: int = 40
+    chat_max_tokens: int = 256
 
     # --- thresholds (calibrated on Day 0) ---
     # Measured: synthetic 0.951 / 0.974, real 0.359 / 0.467. The band between
@@ -106,8 +116,16 @@ class Settings(BaseSettings):
         "audio_scan": 300,
         "genetic_screen": 60,
         "identity_match": 180,
+        "scene_describe": 300,
+        "scene_3d": 300,
+        "text_scan": 240,
+        "forensic_timeline": 180,
+        "evidence_fusion": 300,
     }
     queue_max: int = 8
+    # Scale-out knob. Each worker thread can run a different module in
+    # parallel; calls into the same model are serialised by a per-module lock.
+    worker_threads: int = 1
 
     # --- auth ---
     jwt_expiry_hours: int = 8

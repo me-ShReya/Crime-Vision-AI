@@ -252,6 +252,77 @@ function OutputDetails({ result }: { result: Result }) {
     );
   }
 
+  if (result.module_name === "scene_describe") {
+    return (
+      <div className="space-y-2">
+        <p className="text-[12px] text-slate-300">{String(output.summary ?? "")}</p>
+        <details className="rounded-md border border-white/10 bg-black/20 px-3 py-2">
+          <summary className="cursor-pointer text-[11.5px] text-slate-400">
+            Captions ({output.captions?.length ?? 0})
+          </summary>
+          <div className="mt-2 max-h-48 space-y-1 overflow-auto">
+            {output.captions?.map((caption, index) => (
+              <p key={index} className="text-[11.5px] text-slate-300">
+                <span className="mr-2 font-mono text-[10.5px] text-accent-soft">
+                  {caption.t.toFixed(1)}s
+                </span>
+                {caption.caption}
+              </p>
+            ))}
+          </div>
+        </details>
+      </div>
+    );
+  }
+
+  if (result.module_name === "scene_3d") {
+    return (
+      <div className="space-y-2 text-[11.5px] text-slate-400">
+        <p>
+          {String(output.object_count ?? 0)} estimated object(s) across{" "}
+          {String(output.frames_sampled ?? 0)} frame(s).
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {output.objects?.slice(0, 8).map((object, index) => (
+            <span key={index} className="chip border-white/10 bg-white/5 text-slate-300">
+              {object.class} @ {object.position_m[2]}m
+            </span>
+          ))}
+        </div>
+        <p className="text-[10.5px] text-amber-300">Heuristic layout — not a measurement.</p>
+      </div>
+    );
+  }
+
+  if (result.module_name === "text_scan" || result.module_name === "evidence_fusion") {
+    const narrative =
+      result.module_name === "text_scan" ? output.summary : output.brief;
+    return (
+      <div className="space-y-2">
+        <p className="text-[12px] leading-relaxed text-slate-300">{String(narrative ?? "")}</p>
+        {Array.isArray(output.correlations) && output.correlations.length ? (
+          <p className="text-[11px] text-amber-300">
+            {output.correlations.length} candidate link(s) — review required.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (result.module_name === "forensic_timeline") {
+    return (
+      <div className="space-y-2 text-[11.5px] text-slate-400">
+        <p>
+          {String(output.events_count ?? 0)} event(s) ·{" "}
+          {String(output.correlations_count ?? 0)} candidate link(s).
+        </p>
+        <p className="text-[10.5px] text-amber-300">
+          Temporal proximity is a lead, not proof of a relationship.
+        </p>
+      </div>
+    );
+  }
+
   if (result.module_name === "genetic_screen") {
     return (
       <div className="grid gap-3 sm:grid-cols-3">

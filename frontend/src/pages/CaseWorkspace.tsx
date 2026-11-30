@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, formatBytes, formatDate, shortHash } from "../api/client";
-import type { AuditEntry, CaseDetail, Evidence, Result } from "../api/types";
+import type {
+  AuditEntry,
+  CaseDetail,
+  CCTVFrameResponse,
+  ChatMessage,
+  Evidence,
+  Result,
+  TimelineResponse,
+} from "../api/types";
 import { MODULES_BY_MODALITY, MODULE_LABELS } from "../api/types";
 import AuditTable from "../components/AuditTable";
 import DisclaimerBanner from "../components/DisclaimerBanner";
@@ -10,7 +18,7 @@ import ModalityBadge from "../components/ModalityBadge";
 import ResultCard from "../components/ResultCard";
 import { useJobPolling } from "../hooks/useJobPolling";
 
-type Tab = "evidence" | "results" | "audit";
+type Tab = "evidence" | "results" | "intelligence" | "audit";
 
 export default function CaseWorkspace() {
   const { caseId } = useParams();
@@ -34,6 +42,20 @@ export default function CaseWorkspace() {
   const [uploading, setUploading] = useState(false);
   const [reporting, setReporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteTitle, setPasteTitle] = useState("Investigation note");
+  const [pasteBody, setPasteBody] = useState("");
+  const [pasting, setPasting] = useState(false);
+
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [question, setQuestion] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [timeline, setTimeline] = useState<TimelineResponse | null>(null);
+
+  const [camera, setCamera] = useState("camera-01");
+  const [frameResult, setFrameResult] = useState<CCTVFrameResponse | null>(null);
+  const [frameBusy, setFrameBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -66,6 +88,10 @@ export default function CaseWorkspace() {
     }
     wasPolling.current = polling;
   }, [polling, jobIds.length, load]);
+
+  useEffect(() => {
+    if (tab === "intelligence" && !timeline) void loadTimeline();
+  }, [tab, timeline, id]);
 
   const evidence = detail?.evidence ?? [];
   const selectedEvidence = useMemo(
@@ -101,6 +127,87 @@ export default function CaseWorkspace() {
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
+  const paste = async () => {
+    if (!pasteTitle.trim() || !pasteBody.trim()) return;
+    setPasting(true);
+    setError(null);
+    try {
+      const created = await api.ingestText(id, {
+        title: pasteTitle.trim(),
+        text: pasteBody,
+      });
+      setNotice(`Pasted note ingested · SHA-256 recorded`);
+      setPasteBody("");
+      setPasteOpen(false);
+      await load();
+      pick(created);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not paste note");
+    } finally {
+      setPasting(false);
+    }
+  };
+
+  const ask = async () => {
+    if (!question.trim() || chatBusy) return;
+    const asked = question.trim();
+    setQuestion("");
+    setChatBusy(true);
+    setChatMessages((current) => [...current, { role: "user", content: asked }]);
+    try {
+      const response = await api.caseChat(id, {
+        question: asked,
+        history: chatMessages.slice(-6),
+      });
+      setChatMessages((current) => [
+        ...current,
+        { role: "assistant", content: response.answer },
+      ]);
+    } catch (cause) {
+      setChatMessages((current) => [
+        ...current,
+        {
+          role: "assistant",
+          content: cause instanceof Error ? cause.message : "Chat failed",
+        },
+      ]);
+    } finally {
+      setChatBusy(false);
+    }
+  };
+
+  const loadTimeline = async () => {
+    try {
+      setTimeline(await api.caseTimeline(id));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load timeline");
+    }
+  };
+
+  const analyseFrame = async (file: File | undefined) => {
+    if (!file || frameBusy) return;
+    setFrameBusy(true);
+    setError(null);
+    try {
+      const frame = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const value = String(reader.result ?? "");
+          resolve(value.slice(value.indexOf(",") + 1));
+        };
+        reader.onerror = () => reject(new Error("Could not read the frame"));
+        reader.readAsDataURL(file);
+      });
+      setFrameResult(
+        await api.cctvFrame({ case_id: id, frame, camera: camera.trim() || "camera-01" }),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Frame analysis failed");
+    } finally {
+      setFrameBusy(false);
     }
   };
 
@@ -239,6 +346,7 @@ export default function CaseWorkspace() {
           [
             ["evidence", `Evidence (${evidence.length})`],
             ["results", `Results (${results.length})`],
+            ["intelligence", "Intelligence"],
             ["audit", `Audit (${audit.length})`],
           ] as [Tab, string][]
         ).map(([key, label]) => (
@@ -271,15 +379,52 @@ export default function CaseWorkspace() {
                     if (file) void upload(file);
                   }}
                 />
-                <button
-                  className="btn-primary !px-2.5 !py-1 !text-[12px]"
-                  onClick={() => fileInput.current?.click()}
-                  disabled={uploading}
-                >
-                  {uploading ? "Ingesting…" : "+ Upload"}
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    className="btn-ghost !px-2.5 !py-1 !text-[12px]"
+                    onClick={() => setPasteOpen((open) => !open)}
+                  >
+                    + Paste text
+                  </button>
+                  <button
+                    className="btn-primary !px-2.5 !py-1 !text-[12px]"
+                    onClick={() => fileInput.current?.click()}
+                    disabled={uploading}
+                  >
+                    {uploading ? "Ingesting…" : "+ Upload"}
+                  </button>
+                </div>
               </div>
             </div>
+
+            {pasteOpen && (
+              <div className="space-y-2 border-b border-white/10 bg-white/[0.02] p-4">
+                <input
+                  className="input"
+                  value={pasteTitle}
+                  onChange={(event) => setPasteTitle(event.target.value)}
+                  placeholder="Note title"
+                />
+                <textarea
+                  className="input min-h-[120px] w-full resize-y font-mono text-[11.5px]"
+                  value={pasteBody}
+                  onChange={(event) => setPasteBody(event.target.value)}
+                  placeholder="Paste witness note, Log, or free text…"
+                />
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[10.5px] text-slate-500">
+                    Stored as immutable DOC evidence with SHA-256.
+                  </p>
+                  <button
+                    className="btn-primary !px-2.5 !py-1 !text-[12px]"
+                    onClick={() => void paste()}
+                    disabled={pasting || !pasteBody.trim()}
+                  >
+                    {pasting ? "Ingesting…" : "Ingest note"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <table className="w-full text-left text-[12.5px]">
               <thead className="bg-white/[0.03] text-[10.5px] uppercase tracking-wider text-slate-500">
@@ -490,6 +635,129 @@ export default function CaseWorkspace() {
               </p>
             </div>
           )}
+        </div>
+      )}
+
+      {tab === "intelligence" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="panel flex min-h-[420px] flex-col">
+            <div className="panel-head">
+              <span className="label">Grounded case chat</span>
+              <span className="font-mono text-[10.5px] text-slate-500">local model</span>
+            </div>
+            <div className="flex-1 space-y-2 overflow-y-auto p-4 text-[12.5px]">
+              {!chatMessages.length && (
+                <p className="text-slate-500">
+                  Ask about the stored results. Answers are grounded in this case and
+                  are decision support only.
+                </p>
+              )}
+              {chatMessages.map((message, index) => (
+                <div
+                  key={index}
+                  className={`rounded-md border px-3 py-2 ${
+                    message.role === "user"
+                      ? "border-accent/30 bg-accent/[0.07] text-slate-200"
+                      : "border-white/10 bg-white/[0.02] text-slate-300"
+                  }`}
+                >
+                  <span className="mr-2 text-[10px] uppercase tracking-wide text-slate-500">
+                    {message.role}
+                  </span>
+                  {message.content}
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2 border-t border-white/10 p-3">
+              <input
+                className="input flex-1"
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void ask();
+                }}
+                placeholder="What should the examiner review next?"
+              />
+              <button
+                className="btn-primary !px-3 !text-[12px]"
+                onClick={() => void ask()}
+                disabled={chatBusy || !question.trim()}
+              >
+                {chatBusy ? "Thinking…" : "Ask"}
+              </button>
+            </div>
+          </div>
+
+          <div className="panel min-h-[420px]">
+            <div className="panel-head">
+              <span className="label">Forensic timeline</span>
+              <button className="text-[11px] text-accent-soft" onClick={() => void loadTimeline()}>
+                Refresh
+              </button>
+            </div>
+            <div className="space-y-2 p-4 text-[12.5px]">
+              {!timeline?.events.length && (
+                <p className="text-slate-500">No indexed events yet.</p>
+              )}
+              {timeline?.events.map((event, index) => (
+                <div key={index} className="rounded-md border border-white/10 bg-white/[0.02] px-3 py-2">
+                  <p className="font-mono text-[10.5px] text-accent-soft">{event.timestamp}</p>
+                  <p className="text-slate-300">
+                    evidence #{event.evidence_id} · {event.module}
+                  </p>
+                  <p className="text-[11.5px] text-slate-500">{event.summary}</p>
+                </div>
+              ))}
+              {timeline?.correlations.length ? (
+                <p className="text-[11px] text-amber-300">
+                  {timeline.correlations.length} candidate time link(s) — review required.
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="panel min-h-[220px] lg:col-span-2">
+            <div className="panel-head">
+              <span className="label">CCTV frame check</span>
+              <span className="font-mono text-[10.5px] text-slate-500">transient frame</span>
+            </div>
+            <div className="grid gap-3 p-4 text-[12.5px] sm:grid-cols-2">
+              <div className="space-y-2">
+                <input
+                  className="input"
+                  value={camera}
+                  onChange={(event) => setCamera(event.target.value)}
+                  placeholder="Camera identifier"
+                />
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  className="input"
+                  onChange={(event) => void analyseFrame(event.target.files?.[0])}
+                />
+                <p className="text-[10.5px] text-slate-500">
+                  {frameBusy
+                    ? "Analysing…"
+                    : "The frame is analysed in memory; only derived metadata and its SHA-256 are stored."}
+                </p>
+              </div>
+              <div className="space-y-1">
+                {!frameResult && <p className="text-slate-500">No frame analysed yet.</p>}
+                {frameResult && (
+                  <>
+                    <p className="font-mono text-[10.5px] text-accent-soft">
+                      SHA-256 {shortHash(frameResult.frame_sha256)}
+                    </p>
+                    <p className="text-slate-300">{frameResult.summary}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {frameResult.detections.length} detection(s) · {frameResult.latency_ms} ms
+                    </p>
+                    <p className="text-[10.5px] text-amber-300">{frameResult.disclaimer}</p>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

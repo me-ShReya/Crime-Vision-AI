@@ -32,6 +32,7 @@ from app.security import sha256_file  # noqa: E402
 
 MEDIA = BACKEND / "fixtures" / "media"
 DNA = BACKEND / "fixtures" / "dna"
+TEXT = BACKEND / "fixtures" / "text"
 
 # (module, fixture, pair fixture, mime, modality)
 CASES = [
@@ -51,11 +52,48 @@ CASES = [
     # so the expected label is IDENTITY_NOT_VERIFIED. Either is a valid run.
     ("identity_match", MEDIA / "gan_face.jpg", None, "image/jpeg", "IMAGE"),
     ("identity_match", MEDIA / "interview.wav", None, "audio/x-wav", "AUDIO"),
+    ("scene_describe", MEDIA / "carpark_a.jpg", None, "image/jpeg", "IMAGE"),
+    ("scene_describe", MEDIA / "lobby.mp4", None, "video/mp4", "VIDEO"),
+    ("scene_3d", MEDIA / "lobby.mp4", None, "video/mp4", "VIDEO"),
+    ("text_scan", TEXT / "synthetic_note.txt", None, "text/plain", "DOC"),
+    # Correlation modules consume the indexed results of earlier runs. The
+    # worker injects the same structure at runtime; here it is built from the
+    # actual results above, not from a hard-coded score.
+    ("forensic_timeline", MEDIA / "lobby.mp4", None, "video/mp4", "VIDEO"),
+    ("evidence_fusion", MEDIA / "lobby.mp4", None, "video/mp4", "VIDEO"),
 ]
 
 
+def _case_events(results: list[dict]) -> list[dict]:
+    """Build the read-only case index that correlation modules consume."""
+    events: list[dict] = []
+    for row in results:
+        outputs = row["metrics"]["outputs"]
+        offsets = [
+            item["t"]
+            for item in outputs.get("timeline", []) or outputs.get("captions", [])
+            if isinstance(item.get("t"), (int, float))
+        ]
+        for offset in offsets[:3]:
+            events.append(
+                {
+                    "evidence_id": row["evidence_id"],
+                    "filename": row.get("source_name", "unknown"),
+                    "sha256": row.get("sha256", "0" * 64),
+                    "captured_at": None,
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "module": row["module_name"],
+                    "label": row["prediction_label"],
+                    "offset_s": offset,
+                    "summary": f"{row['module_name']} -> {row['prediction_label']}",
+                    "is_current": False,
+                }
+            )
+    return events
+
+
 def run_one(name: str, source: Path, pair: Path | None, mime: str, modality: str,
-            root: Path, index: int) -> tuple[ModuleResult, dict]:
+            root: Path, index: int, params: dict | None = None) -> tuple[ModuleResult, dict]:
     if not source.exists():
         raise FileNotFoundError(
             f"{source} is missing — run backend/scripts/make_fixtures.py first"
@@ -74,6 +112,7 @@ def run_one(name: str, source: Path, pair: Path | None, mime: str, modality: str
         artifact_dir=artifacts,
         pair_path=pair,
         pair_filename=pair.name if pair else None,
+        params=params or {},
     )
     pipeline = registry.get_pipeline(name)
     started = time.perf_counter()
@@ -100,6 +139,8 @@ def run_one(name: str, source: Path, pair: Path | None, mime: str, modality: str
         "review_status": "PENDING",
         "metrics": envelope,
         "artifacts": result.artifacts,
+        "source_name": source.name,
+        "sha256": sha256_file(source),
     }
 
 
@@ -113,8 +154,11 @@ def main() -> int:
         print("Crime Vision AI — module smoke test (CPU, real inference)")
         print("=" * 62)
         for index, (name, source, pair, mime, modality) in enumerate(CASES):
+            params = {}
+            if name in ("forensic_timeline", "evidence_fusion"):
+                params = {"case_events": _case_events(results)}
             print(f"[{index + 1}/{len(CASES)}] {name:<16} {source.name}", flush=True)
-            result, row = run_one(name, source, pair, mime, modality, root, index)
+            result, row = run_one(name, source, pair, mime, modality, root, index, params)
             results.append(row)
             evidence.append(
                 {

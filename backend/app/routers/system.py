@@ -15,7 +15,7 @@ from .. import __version__, worker
 from ..config import settings
 from ..deps import get_current_user, get_db
 from ..models import User
-from ..schemas import HealthOut, ModelOut
+from ..schemas import DeploymentOut, HealthOut, ModelOut
 
 router = APIRouter(tags=["system"])
 
@@ -66,6 +66,36 @@ INVENTORY = [
             "an official criminal record."
         ),
     },
+    {
+        "module": "scene_describe",
+        "name": "blip-image-captioning-base",
+        "provenance": "pretrained:Salesforce/blip-image-captioning-base@bsd-3-clause",
+        "notes": "Local English captions for images and sampled video frames.",
+    },
+    {
+        "module": "scene_3d",
+        "name": "yolov8n-coco + ground-plane-heuristic",
+        "provenance": "pretrained; heuristic:monocular-layout-v1",
+        "notes": "Coarse relative layout, not photogrammetry or measurement.",
+    },
+    {
+        "module": "text_scan",
+        "name": "qwen2.5-0.5b-instruct + deterministic-extractor",
+        "provenance": "pretrained:Qwen/Qwen2.5-0.5B-Instruct@apache-2.0",
+        "notes": "Pasted-note summarisation and pattern extraction, fully local.",
+    },
+    {
+        "module": "forensic_timeline",
+        "name": "deterministic-case-timeline",
+        "provenance": "deterministic:case-result-index-v1",
+        "notes": "Case-wide ordering of completed results; proximity is a lead only.",
+    },
+    {
+        "module": "evidence_fusion",
+        "name": "deterministic-fusion + qwen2.5-0.5b-instruct",
+        "provenance": "deterministic; pretrained:Qwen/Qwen2.5-0.5B-Instruct@apache-2.0",
+        "notes": "Cross-modal brief; never merges identities or infers causation.",
+    },
 ]
 
 
@@ -84,6 +114,10 @@ def _measured_latency() -> dict[str, int]:
         "video_scan": ("yolo", "infer_ms"),
         "audio_scan": ("whisper", "load_ms"),
         "identity_match": ("speaker", "embed_ms"),
+        "scene_describe": ("caption", "latency_ms"),
+        "scene_3d": ("yolo", "infer_ms"),
+        "text_scan": ("chat", "latency_ms"),
+        "evidence_fusion": ("chat", "latency_ms"),
     }
     measured: dict[str, int] = {}
     for module, (section, field) in mapping.items():
@@ -168,6 +202,8 @@ def weights(_user: User = Depends(get_current_user)) -> dict:
         "deepfake_vit": root / "hf",
         "weapons_v1": root / "finetuned" / "weapons_v1",
         "ecapa_speaker": root / "speaker" / "speechbrain_ecapa",
+        "blip_caption": root / "hf" / "models--Salesforce--blip-image-captioning-base",
+        "qwen_chat": root / "hf" / "models--Qwen--Qwen2.5-0.5B-Instruct",
     }
     return {
         name: {
@@ -180,3 +216,19 @@ def weights(_user: User = Depends(get_current_user)) -> dict:
         }
         for name, path in checks.items()
     }
+
+
+@router.get("/system/deployment", response_model=DeploymentOut)
+def deployment(_user: User = Depends(get_current_user)) -> DeploymentOut:
+    """Runtime scale information for deployment planning and health checks."""
+    counters = worker.stats()
+    return DeploymentOut(
+        configured_workers=max(1, settings.worker_threads),
+        active_workers=worker.active_workers(),
+        queue_capacity=settings.queue_max,
+        queue_depth=worker.depth(),
+        completed=counters.get("completed", 0),
+        failed=counters.get("failed", 0),
+        model_locks=worker.module_locks(),
+        disclaimer="Scale-out is CPU-only; deploy multiple instances against the shared vault.",
+    )

@@ -129,6 +129,9 @@ class AnalyzeIn(BaseModel):
     evidence_id: int
     modules: list[str] = Field(min_length=1, max_length=len(MODULES))
     pair_evidence_id: int | None = None
+    # Module-specific options. Kept as a free-form dict so a new module does
+    # not require a new request field; individual modules validate their keys.
+    params: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("modules")
     @classmethod
@@ -225,3 +228,78 @@ class ReportOut(BaseModel):
     sha256: str
     generated_at: str
     bytes: int
+
+
+# --- extended capabilities ---------------------------------------------------
+
+
+class TextEvidenceIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=20000)
+    captured_at: str | None = Field(default=None, max_length=40)
+
+
+class ChatMessageIn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class ChatIn(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    history: list[ChatMessageIn] = Field(default_factory=list, max_length=12)
+    evidence_ids: list[int] = Field(default_factory=list, max_length=20)
+
+
+class ChatOut(BaseModel):
+    answer: str
+    model: str
+    provenance: str
+    sources: list[dict[str, Any]]
+    disclaimer: str
+    latency_ms: int
+
+
+class TimelineEventOut(BaseModel):
+    timestamp: str
+    evidence_id: int
+    filename: str
+    module: str
+    label: str | None
+    summary: str
+    sha256: str
+
+
+class TimelineOut(BaseModel):
+    events: list[TimelineEventOut]
+    correlations: list[dict[str, Any]]
+    disclaimer: str
+
+
+class CCTVFrameIn(BaseModel):
+    case_id: int
+    # Base64-encoded JPEG. Frames are transient: they are never written as
+    # originals and never replace the evidence vault.
+    frame: str = Field(min_length=32, max_length=8 * 1024 * 1024)
+    camera: str = Field(default="camera-01", min_length=1, max_length=80)
+    timestamp: str | None = Field(default=None, max_length=40)
+
+
+class CCTVFrameOut(BaseModel):
+    case_id: int
+    camera: str
+    frame_sha256: str
+    detections: list[dict[str, Any]]
+    summary: str
+    disclaimer: str
+    latency_ms: int
+
+
+class DeploymentOut(BaseModel):
+    configured_workers: int
+    active_workers: int
+    queue_capacity: int
+    queue_depth: int
+    completed: int
+    failed: int
+    model_locks: dict[str, bool]
+    disclaimer: str

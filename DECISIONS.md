@@ -1,7 +1,8 @@
 # Decision log — Crime Vision AI
 
 Every choice below was made against a measured constraint on this machine, not
-against a vendor claim. The date is 2026-11-29 unless noted.
+against a vendor claim. The date is 2026-11-29 unless noted; the extended
+capability decisions are dated 2026-11-30.
 
 ## Environment
 
@@ -79,7 +80,10 @@ weights are loaded on demand. Timings are stored on every result row in
 Dropped from the three-day MVP: Docker, Leaflet map, BLIP captioning, Three.js,
 Groq, admin-approval workflow, PUBLIC role, GFP-GAN / Real-ESRGAN, FAISS 1:N
 search, model training, and a replay/demo mode. All demo results are computed
-live.
+live. BLIP captioning and local chat were reinstated on 2026-11-30 after the
+user chose small local checkpoints; see the extended-capability section below.
+Groq was never reinstated: it is a cloud service and would break offline
+operation.
 
 After the MVP, a request was made to add ~1,000 training inputs per module. I
 added an **offline dataset drop zone and validator** (`backend/datasets/`,
@@ -154,6 +158,30 @@ revocable consent:
   an inconclusive or conflicting channel releases nothing.
 - There is no gallery, no watchlist, no 1:N search, and no real criminal-record
   lookup. See `backend/identity/README.md`.
+
+## Extended capabilities (post-MVP, 2026-11-30)
+
+The user asked for real-time CCTV analysis, advanced evidence correlation,
+better 3D construction, broader multilingual support and scalable forensic
+deployment. Each request was scoped against measured CPU cost and the honesty
+contract before implementation.
+
+| Request | Decision | Evidence / limitation |
+|---|---|---|
+| Scene description | Local `Salesforce/blip-image-captioning-base` (BSD-3-Clause), loaded directly through `BlipProcessor` / `BlipForConditionalGeneration` | Transformers 5 removed the `image-to-text` pipeline helper, so the processor/model classes are used explicitly. Cold caption 13.2 s; 8 sampled frames ~25 s. English-only; can omit or hallucinate detail. |
+| Case chat / text grounding | Local `Qwen/Qwen2.5-0.5B-Instruct` (Apache-2.0, safetensors only), `local_files_only=True`, grounded in a digest of stored case results | Cold answer 10.2 s; 29+ languages. No retrieval beyond the case, no cloud fallback, no identity or guilt claims. |
+| Coarse 3D layout | Monocular ground-plane projection from sampled YOLO detections, with an assumed 1.6 m camera and 60° FOV | Deliberately **not** photogrammetry, SfM or metrology. Class heights are coarse averages. Output is a labelled SVG sketch. No depth network was downloaded. |
+| Pasted text | Ingest as immutable DOC evidence via `/api/cases/{id}/text`, then deterministic extraction plus a local Qwen summary | Same SHA-256 and audit path as file uploads. Extraction rules are pattern-based and Latin-script-biased; a script hint is reported rather than a language claim. |
+| Timeline / fusion | Deterministic indexes of completed results; 5 s proximity window and complementary-modality pairs; Qwen only phrases the brief | Links carry `confidence: null` and are labelled leads. No identity is merged across evidence. |
+| Multilingual audio | Expose `language` and `translate` analysis params on `audio_scan` | Whisper auto-detects by default; explicit language/English translation is available. No claim that every downstream module is multilingual. |
+| Real-time CCTV | Token-authenticated `/api/ws/cctv/{case_id}` frames plus REST `/api/cctv/frames` | Frame-oriented, not continuous server capture. Frames are transient: only derived metadata and the frame SHA-256 are written. |
+| Scalable deployment | `CV_WORKER_THREADS` pool (default 1), per-module locks, one SQLite write lock, `/api/system/deployment` counters | CPU-only scale-out. Threads are not killed on timeout; the leak is bounded by the module cap and logged. Horizontal scaling requires multiple instances sharing the vault. |
+
+Both checkpoints are provisioned once by `day0_gate.py` and never fetched at
+runtime. The gate now records 8 sections with `failures: none`; the smoke test
+runs 13 modules plus a PDF in 137 s on this CPU. Unit tests stay at 84 and load
+no model. The orchestration changes were validated by the full test suite, the
+Day 0 gate, the smoke test and the frontend `tsc --noEmit && vite build`.
 
 ## References
 

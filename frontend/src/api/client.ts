@@ -2,11 +2,16 @@ import type {
   AuditEntry,
   CaseDetail,
   CaseSummary,
+  CCTVFrameResponse,
+  ChatMessage,
+  ChatResponse,
+  DeploymentInfo,
   Evidence,
   Job,
   ReportInfo,
   Result,
   SystemModel,
+  TimelineResponse,
   TokenResponse,
   User,
   VerifyResult,
@@ -114,10 +119,20 @@ export const api = {
   verifyEvidence: (evidenceId: number) =>
     request<VerifyResult>(`/evidence/${evidenceId}/verify`),
 
+  ingestText: (
+    caseId: number,
+    payload: { title: string; text: string; captured_at?: string | null },
+  ) =>
+    request<Evidence>(`/cases/${caseId}/text`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   analyze: (payload: {
     evidence_id: number;
     modules: string[];
     pair_evidence_id?: number | null;
+    params?: Record<string, unknown>;
   }) =>
     request<{ job_ids: number[] }>("/analyze", {
       method: "POST",
@@ -135,6 +150,30 @@ export const api = {
     }),
 
   audit: (caseId: number) => request<AuditEntry[]>(`/cases/${caseId}/audit`),
+
+  caseChat: (
+    caseId: number,
+    payload: { question: string; history?: ChatMessage[]; evidence_ids?: number[] },
+  ) =>
+    request<ChatResponse>(`/cases/${caseId}/chat`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  caseTimeline: (caseId: number) => request<TimelineResponse>(`/cases/${caseId}/timeline`),
+
+  cctvFrame: (payload: {
+    case_id: number;
+    frame: string;
+    camera?: string;
+    timestamp?: string;
+  }) =>
+    request<CCTVFrameResponse>("/cctv/frames", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  deployment: () => request<DeploymentInfo>("/system/deployment"),
 
   generateReport: (caseId: number) =>
     request<ReportInfo>(`/cases/${caseId}/report`, { method: "POST" }),

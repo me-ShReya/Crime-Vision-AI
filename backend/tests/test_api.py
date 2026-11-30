@@ -292,6 +292,11 @@ def test_model_inventory_is_declared_honestly(client, examiner) -> None:
         "audio_scan",
         "genetic_screen",
         "identity_match",
+        "scene_describe",
+        "scene_3d",
+        "text_scan",
+        "forensic_timeline",
+        "evidence_fusion",
     }
     assert modules["genetic_screen"]["provenance"] == "heuristic"
     assert all(item["device"] == "cpu" for item in modules.values())

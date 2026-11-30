@@ -165,11 +165,16 @@ def run(ctx: PipelineContext) -> ModuleResult:
     with stopwatch(result):
         model = _model()
         clip = f"0,{settings.audio_max_seconds}"
+        language = ctx.params.get("language")
+        language = language.strip().lower() if isinstance(language, str) and language.strip() else None
+        translate = bool(ctx.params.get("translate"))
         segments_iter, info = model.transcribe(
             str(ctx.path),
             beam_size=1,
             vad_filter=True,
             clip_timestamps=clip,
+            language=language,
+            task="translate" if translate else "transcribe",
         )
         segments = [
             {
@@ -205,6 +210,8 @@ def run(ctx: PipelineContext) -> ModuleResult:
         result.inputs = {"filename": ctx.filename}
         result.outputs = {
             "language": info.language,
+            "requested_language": language,
+            "translation_to_english": translate,
             "language_probability": round(float(info.language_probability), 3),
             "duration_s": round(float(info.duration), 2),
             "analysed_s": round(min(float(info.duration), settings.audio_max_seconds), 2),

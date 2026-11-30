@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tempfile
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from .. import audit, storage
 from ..config import settings
 from ..deps import get_current_user, get_db, require_examiner
 from ..models import Case, Evidence, User, utcnow
-from ..schemas import EvidenceOut, VerifyOut
+from ..schemas import EvidenceOut, TextEvidenceIn, VerifyOut
 from ..security import sha256_file
 
 router = APIRouter(tags=["evidence"])
@@ -77,6 +78,91 @@ def _image_metadata(path: Path) -> tuple[float | None, float | None, str | None]
         return None, None, None
 
 
+def _persist_evidence(
+    case_id: int,
+    temp_path: Path,
+    total: int,
+    declared_mime: str | None,
+    requested_modality: str | None,
+    filename: str,
+    db: Session,
+    user: User,
+) -> EvidenceOut:
+    """Common custody path for uploads and pasted text."""
+    with temp_path.open("rb") as source:
+        head = source.read(64)
+    mime = storage.resolve_mime(head, declared_mime)
+    if mime is None:
+        raise HTTPException(
+            status_code=415, detail="Unsupported or mismatched file type"
+        )
+
+    derived_modality = storage.modality_for(mime)
+    if requested_modality:
+        requested = requested_modality.strip().upper()
+        if requested not in MODALITY_FAMILY:
+            raise HTTPException(status_code=422, detail="Unknown modality")
+        if MODALITY_FAMILY[requested] != storage.FAMILY[mime]:
+            raise HTTPException(
+                status_code=415,
+                detail=f"File content does not match modality {requested}",
+            )
+        derived_modality = requested
+
+    digest = sha256_file(temp_path)
+    duplicate = (
+        db.query(Evidence)
+        .filter(Evidence.case_id == case_id)
+        .filter(Evidence.sha256_hash == digest)
+        .one_or_none()
+    )
+    if duplicate is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Identical file already uploaded as evidence {duplicate.id}",
+        )
+
+    stored = storage.store_original(temp_path, digest, mime)
+    gps_lat = gps_lng = None
+    captured_at = None
+    if storage.FAMILY[mime] == "image":
+        gps_lat, gps_lng, captured_at = _image_metadata(stored)
+
+    item = Evidence(
+        case_id=case_id,
+        modality=derived_modality,
+        original_filename=Path(filename).name[:255],
+        stored_path=storage.relative_to_vault(stored),
+        mime_type=mime,
+        file_size=total,
+        sha256_hash=digest,
+        gps_lat=gps_lat,
+        gps_lng=gps_lng,
+        captured_at=captured_at,
+        uploaded_by=user.id,
+    )
+    db.add(item)
+    db.flush()
+    audit.record(
+        db,
+        "evidence.uploaded",
+        user_id=user.id,
+        case_id=case_id,
+        entity_type="evidence",
+        entity_id=item.id,
+        details={
+            "filename": item.original_filename,
+            "sha256": digest,
+            "bytes": total,
+            "mime": mime,
+            "modality": derived_modality,
+        },
+    )
+    db.commit()
+    db.refresh(item)
+    return _to_out(item)
+
+
 @router.post("/cases/{case_id}/evidence", response_model=EvidenceOut, status_code=201)
 async def upload_evidence(
     case_id: int,
@@ -85,8 +171,7 @@ async def upload_evidence(
     db: Session = Depends(get_db),
     user: User = Depends(require_examiner),
 ) -> EvidenceOut:
-    case = db.get(Case, case_id)
-    if case is None:
+    if db.get(Case, case_id) is None:
         raise HTTPException(status_code=404, detail="Case not found")
 
     incoming = Path(settings.vault_dir) / "incoming"
@@ -95,15 +180,12 @@ async def upload_evidence(
     temp_path = Path(temp_name)
 
     total = 0
-    head = b""
     try:
         with open(handle, "wb") as sink:
             while True:
                 chunk = await file.read(1 << 20)
                 if not chunk:
                     break
-                if not head:
-                    head = chunk[:64]
                 total += len(chunk)
                 if total > settings.max_upload_bytes:
                     raise HTTPException(
@@ -111,88 +193,67 @@ async def upload_evidence(
                         detail=f"Upload exceeds {settings.max_upload_bytes // (1024 * 1024)} MB",
                     )
                 sink.write(chunk)
-
         if total == 0:
             raise HTTPException(status_code=422, detail="Empty upload")
 
-        mime = storage.resolve_mime(head, file.content_type)
-        if mime is None:
-            raise HTTPException(
-                status_code=415,
-                detail="Unsupported or mismatched file type",
-            )
-
-        derived_modality = storage.modality_for(mime)
-        if modality:
-            requested = modality.strip().upper()
-            if requested not in MODALITY_FAMILY:
-                raise HTTPException(status_code=422, detail="Unknown modality")
-            if MODALITY_FAMILY[requested] != storage.FAMILY[mime]:
-                raise HTTPException(
-                    status_code=415,
-                    detail=f"File content does not match modality {requested}",
-                )
-            derived_modality = requested
-
-        digest = sha256_file(temp_path)
-
-        duplicate = (
-            db.query(Evidence)
-            .filter(Evidence.case_id == case_id)
-            .filter(Evidence.sha256_hash == digest)
-            .one_or_none()
-        )
-        if duplicate is not None:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Identical file already uploaded as evidence {duplicate.id}",
-            )
-
-        stored = storage.store_original(temp_path, digest, mime)
-
-        gps_lat = gps_lng = None
-        captured_at = None
-        if storage.FAMILY[mime] == "image":
-            gps_lat, gps_lng, captured_at = _image_metadata(stored)
-
-        filename = Path(file.filename or "upload").name[:255]
-        item = Evidence(
-            case_id=case_id,
-            modality=derived_modality,
-            original_filename=filename,
-            stored_path=storage.relative_to_vault(stored),
-            mime_type=mime,
-            file_size=total,
-            sha256_hash=digest,
-            gps_lat=gps_lat,
-            gps_lng=gps_lng,
-            captured_at=captured_at,
-            uploaded_by=user.id,
-        )
-        db.add(item)
-        db.flush()
-        audit.record(
+        return _persist_evidence(
+            case_id,
+            temp_path,
+            total,
+            file.content_type,
+            modality,
+            Path(file.filename or "upload").name,
             db,
-            "evidence.uploaded",
-            user_id=user.id,
-            case_id=case_id,
-            entity_type="evidence",
-            entity_id=item.id,
-            details={
-                "filename": filename,
-                "sha256": digest,
-                "bytes": total,
-                "mime": mime,
-                "modality": derived_modality,
-            },
+            user,
         )
-        db.commit()
-        db.refresh(item)
-        return _to_out(item)
     finally:
         if temp_path.exists():
             temp_path.unlink(missing_ok=True)
         await file.close()
+
+
+@router.post("/cases/{case_id}/text", response_model=EvidenceOut, status_code=201)
+def ingest_pasted_text(
+    case_id: int,
+    payload: TextEvidenceIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_examiner),
+) -> EvidenceOut:
+    """Store pasted text as immutable DOC evidence with the same custody trail."""
+    if db.get(Case, case_id) is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    raw = payload.text.encode("utf-8")
+    if len(raw) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail="Pasted text is too large")
+
+    incoming = Path(settings.vault_dir) / "incoming"
+    incoming.mkdir(parents=True, exist_ok=True)
+    handle, temp_name = tempfile.mkstemp(dir=incoming, suffix=".part")
+    temp_path = Path(temp_name)
+    try:
+        with open(handle, "wb") as sink:
+            sink.write(raw)
+        filename = re.sub(r"[^A-Za-z0-9._ -]", "_", payload.title)[:180] or "note"
+        out = _persist_evidence(
+            case_id,
+            temp_path,
+            len(raw),
+            "text/plain",
+            "DOC",
+            f"{filename}.txt",
+            db,
+            user,
+        )
+        if payload.captured_at:
+            item = db.get(Evidence, out.id)
+            if item is not None:
+                item.captured_at = payload.captured_at[:40]
+                db.commit()
+                db.refresh(item)
+                out = _to_out(item)
+        return out
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 @router.get("/evidence/{evidence_id}", response_model=EvidenceOut)
@@ -294,7 +355,16 @@ def stream_artifact(
     if not path.exists():
         raise HTTPException(status_code=404, detail="Artifact not found")
 
-    media = "image/png" if safe.endswith(".png") else "image/jpeg"
+    suffix = Path(safe).suffix.lower()
+    media = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".json": "application/json",
+        ".md": "text/markdown",
+        ".txt": "text/plain",
+        ".svg": "image/svg+xml",
+    }.get(suffix, "application/octet-stream")
     return FileResponse(
         path,
         media_type=media,

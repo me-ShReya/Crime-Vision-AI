@@ -69,7 +69,7 @@ def image(name: str) -> np.ndarray:
 
 
 def gate_face() -> None:
-    print("[1/6] SCRFD + ArcFace (buffalo_l)")
+    print("[1/8] SCRFD + ArcFace (buffalo_l)")
     from insightface.app import FaceAnalysis
 
     def build():
@@ -132,7 +132,7 @@ def gate_deepfake() -> None:
     from app.pipelines.image_verify import _resolve_synthetic_index
 
     name = settings.deepfake_model
-    print(f"[2/6] synthetic-image classifier ({name})")
+    print(f"[2/8] synthetic-image classifier ({name})")
     import torch
     from transformers import AutoImageProcessor, AutoModelForImageClassification
 
@@ -208,7 +208,7 @@ def gate_deepfake() -> None:
 
 
 def gate_yolo() -> None:
-    print("[3/6] YOLOv8n (ultralytics)")
+    print("[3/8] YOLOv8n (ultralytics)")
     from ultralytics import YOLO
 
     weights = WEIGHTS / "yolov8n.pt"
@@ -243,7 +243,7 @@ def gate_yolo() -> None:
 
 
 def gate_whisper() -> None:
-    print("[4/6] faster-whisper base int8")
+    print("[4/8] faster-whisper base int8")
     from faster_whisper import WhisperModel
 
     model, load_ms = timed(
@@ -279,7 +279,7 @@ def gate_whisper() -> None:
 
 
 def gate_speaker() -> None:
-    print("[5/6] SpeechBrain ECAPA speaker embedding")
+    print("[5/8] SpeechBrain ECAPA speaker embedding")
     from app import speaker
 
     if not speaker.available():
@@ -306,7 +306,7 @@ def gate_speaker() -> None:
 
 
 def gate_genetics() -> None:
-    print("[6/6] HIrisPlex-S input parsing")
+    print("[6/8] HIrisPlex-S input parsing")
     import csv
 
     path = BACKEND / "fixtures" / "dna" / "profile_light.csv"
@@ -315,6 +315,68 @@ def gate_genetics() -> None:
     missing = [r["rsID"] for r in rows if r.get("allele_count") in (None, "")]
     note("genetics", markers=len(rows), missing=missing, path=path.name)
     print(f"  markers={len(rows)} missing={missing}")
+
+
+# --- 7. local caption model -------------------------------------------------
+
+
+def gate_caption() -> None:
+    print("[7/8] BLIP local scene captioner")
+    from huggingface_hub import snapshot_download
+    from PIL import Image
+    from app.config import settings
+    from app.pipelines.local_models import caption_image
+
+    snapshot_download(
+        settings.caption_model,
+        cache_dir=str(WEIGHTS / "hf"),
+        allow_patterns=[
+            "config.json", "preprocessor_config.json", "pytorch_model.bin",
+            "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "vocab.txt",
+        ],
+        tqdm_class=None,
+    )
+    rgb = Image.open(MEDIA / "carpark_a.jpg").convert("RGB")
+    caption, latency_ms = timed(caption_image, rgb, "A surveillance frame showing")
+    if not caption:
+        raise RuntimeError("caption model returned an empty description")
+    note("caption", model=settings.caption_model, caption=caption[:240], latency_ms=latency_ms)
+    print(f"  caption={caption[:120]!r} latency={latency_ms}ms")
+
+
+# --- 8. local chat model ----------------------------------------------------
+
+
+def gate_chat() -> None:
+    print("[8/8] Qwen local grounded chat")
+    from huggingface_hub import snapshot_download
+    from app.config import settings
+    from app.pipelines.local_models import chat_complete
+
+    snapshot_download(
+        settings.chat_model,
+        cache_dir=str(WEIGHTS / "hf"),
+        allow_patterns=[
+            "config.json", "generation_config.json", "model.safetensors",
+            "tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt",
+        ],
+        tqdm_class=None,
+    )
+    answer, latency_ms = timed(
+        chat_complete,
+        "What was observed?",
+        "evidence 1 video_scan: person detected at 2.0s; no weapon detected.",
+    )
+    if not answer:
+        raise RuntimeError("chat model returned an empty answer")
+    note(
+        "chat",
+        model=settings.chat_model,
+        answer=answer[:300],
+        latency_ms=latency_ms,
+        offline=True,
+    )
+    print(f"  answer={answer[:120]!r} latency={latency_ms}ms")
 
 
 def main() -> int:
@@ -332,6 +394,8 @@ def main() -> int:
         ("whisper", gate_whisper),
         ("speaker", gate_speaker),
         ("genetics", gate_genetics),
+        ("caption", gate_caption),
+        ("chat", gate_chat),
     ):
         try:
             fn()
