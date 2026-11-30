@@ -16,12 +16,15 @@ from ..schemas import AnalyzeIn, AnalyzeOut, JobOut, ResultOut, ReviewIn
 
 router = APIRouter(tags=["analysis"])
 
-MODULE_MODALITY = {
-    "image_verify": "IMAGE",
-    "face_match": "IMAGE",
-    "video_scan": "VIDEO",
-    "audio_scan": "AUDIO",
-    "genetic_screen": "DNA",
+# Identity is the only module that accepts more than one modality. Keep this
+# map next to the registry-derived whitelist in schemas.py so both stay honest.
+MODULE_MODALITIES: dict[str, tuple[str, ...]] = {
+    "image_verify": ("IMAGE",),
+    "face_match": ("IMAGE",),
+    "video_scan": ("VIDEO",),
+    "audio_scan": ("AUDIO",),
+    "genetic_screen": ("DNA",),
+    "identity_match": ("IMAGE", "VIDEO", "AUDIO"),
 }
 
 
@@ -74,11 +77,14 @@ def _submit(
         raise HTTPException(status_code=409, detail="Case is closed")
 
     for module in payload.modules:
-        expected = MODULE_MODALITY[module]
-        if expected != evidence.modality:
+        expected = MODULE_MODALITIES[module]
+        if evidence.modality not in expected:
             raise HTTPException(
                 status_code=422,
-                detail=f"{module} requires {expected} evidence, got {evidence.modality}",
+                detail=(
+                    f"{module} requires {'/'.join(expected)} evidence, "
+                    f"got {evidence.modality}"
+                ),
             )
 
     if "face_match" in payload.modules:
@@ -282,7 +288,8 @@ def review_result(
 def list_modules(_user: User = Depends(get_current_user)) -> dict:
     return {
         "modules": [
-            {"name": name, "modality": MODULE_MODALITY[name]}
+            {"name": name, "modality": modality}
             for name in available()
+            for modality in MODULE_MODALITIES[name]
         ]
     }

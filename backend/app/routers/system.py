@@ -83,6 +83,7 @@ def _measured_latency() -> dict[str, int]:
         "face_match": ("face", "detect_ms"),
         "video_scan": ("yolo", "infer_ms"),
         "audio_scan": ("whisper", "load_ms"),
+        "identity_match": ("speaker", "embed_ms"),
     }
     measured: dict[str, int] = {}
     for module, (section, field) in mapping.items():

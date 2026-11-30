@@ -33,9 +33,9 @@ Login: `examiner@crimevision.local` / `Demo#2026` (or `admin@crimevision.local`)
 ## Verification
 
 ```powershell
-.\backend\.venv\Scripts\python.exe -m pytest                    # 58 tests, no model loads
-.\backend\.venv\Scripts\python.exe backend\scripts\day0_gate.py # all five checkpoints + polarity
-.\backend\.venv\Scripts\python.exe backend\scripts\smoke_test.py # 5 real pipelines + PDF, ~68 s
+.\backend\.venv\Scripts\python.exe -m pytest                    # 74 tests, no model loads
+.\backend\.venv\Scripts\python.exe backend\scripts\day0_gate.py # six checkpoints + polarity (downloads once)
+.\backend\.venv\Scripts\python.exe backend\scripts\smoke_test.py # identity included + PDF, ~65 s
 ```
 
 `day0_gate.json` and `deepfake_selection.json` in `backend/weights/` are the

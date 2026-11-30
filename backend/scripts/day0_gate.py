@@ -3,7 +3,7 @@
 This is the script the blueprint calls non-negotiable. It answers four
 questions before any application code depends on the answers:
 
-1. Do all five model paths load on this machine, offline afterwards?
+1. Do all six model paths load on this machine, offline afterwards?
 2. What is the measured latency on this CPU (not a vendor benchmark)?
 3. Is the deepfake classifier's label order correct? Inverted labels are the
    most common silent failure in this project.
@@ -69,7 +69,7 @@ def image(name: str) -> np.ndarray:
 
 
 def gate_face() -> None:
-    print("[1/5] SCRFD + ArcFace (buffalo_l)")
+    print("[1/6] SCRFD + ArcFace (buffalo_l)")
     from insightface.app import FaceAnalysis
 
     def build():
@@ -132,7 +132,7 @@ def gate_deepfake() -> None:
     from app.pipelines.image_verify import _resolve_synthetic_index
 
     name = settings.deepfake_model
-    print(f"[2/5] synthetic-image classifier ({name})")
+    print(f"[2/6] synthetic-image classifier ({name})")
     import torch
     from transformers import AutoImageProcessor, AutoModelForImageClassification
 
@@ -208,7 +208,7 @@ def gate_deepfake() -> None:
 
 
 def gate_yolo() -> None:
-    print("[3/5] YOLOv8n (ultralytics)")
+    print("[3/6] YOLOv8n (ultralytics)")
     from ultralytics import YOLO
 
     weights = WEIGHTS / "yolov8n.pt"
@@ -243,7 +243,7 @@ def gate_yolo() -> None:
 
 
 def gate_whisper() -> None:
-    print("[4/5] faster-whisper base int8")
+    print("[4/6] faster-whisper base int8")
     from faster_whisper import WhisperModel
 
     model, load_ms = timed(
@@ -275,11 +275,38 @@ def gate_whisper() -> None:
     print(f"  duration={duration:.1f}s  text={text[:160]!r}")
 
 
-# --- 5. genetic screen input ----------------------------------------------
+# --- 5. speaker embedding (opt-in identity) --------------------------------
+
+
+def gate_speaker() -> None:
+    print("[5/6] SpeechBrain ECAPA speaker embedding")
+    from app import speaker
+
+    if not speaker.available():
+        from huggingface_hub import hf_hub_download
+
+        speaker.MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        for name in speaker.REQUIRED_FILES:
+            hf_hub_download(
+                "speechbrain/spkrec-ecapa-voxceleb",
+                name,
+                local_dir=str(speaker.MODEL_DIR),
+            )
+    vector, embed_ms = timed(speaker.embed_file, MEDIA / "interview.wav")
+    note(
+        "speaker",
+        embed_ms=embed_ms,
+        dim=int(vector.shape[0]),
+        model=speaker.PROVENANCE,
+    )
+    print(f"  dim={vector.shape[0]} embed_ms={embed_ms}")
+
+
+# --- 6. genetic screen input ----------------------------------------------
 
 
 def gate_genetics() -> None:
-    print("[5/5] HIrisPlex-S input parsing")
+    print("[6/6] HIrisPlex-S input parsing")
     import csv
 
     path = BACKEND / "fixtures" / "dna" / "profile_light.csv"
@@ -303,6 +330,7 @@ def main() -> int:
         ("deepfake", gate_deepfake),
         ("yolo", gate_yolo),
         ("whisper", gate_whisper),
+        ("speaker", gate_speaker),
         ("genetics", gate_genetics),
     ):
         try:

@@ -10,13 +10,17 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .pipelines.registry import available
+
 Role = Literal["ADMIN", "EXAMINER"]
 CaseStatus = Literal["OPEN", "UNDER_REVIEW", "CLOSED"]
 Modality = Literal["IMAGE", "VIDEO", "AUDIO", "DNA", "DOC"]
 JobStatus = Literal["QUEUED", "RUNNING", "DONE", "FAILED"]
 ReviewStatus = Literal["PENDING_REVIEW", "VERIFIED_LEAD", "DISMISSED"]
 
-MODULES = ("image_verify", "face_match", "video_scan", "audio_scan", "genetic_screen")
+# Derive the API whitelist from the pipeline registry so a registered module
+# can never be accepted by the worker but rejected by request validation.
+MODULES = available()
 
 
 # --- auth -------------------------------------------------------------------

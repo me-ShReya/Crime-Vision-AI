@@ -184,6 +184,29 @@ def test_analysis_rejects_a_module_for_the_wrong_modality(client, examiner) -> N
     assert response.status_code == 422
 
 
+def test_system_modules_lists_identity_for_each_supported_modality(client, examiner) -> None:
+    response = client.get("/api/system/modules", headers=examiner)
+    assert response.status_code == 200
+    entries = response.json()["modules"]
+    identity = [item for item in entries if item["name"] == "identity_match"]
+    assert {item["modality"] for item in identity} == {"IMAGE", "VIDEO", "AUDIO"}
+
+
+def test_analysis_accepts_identity_for_image(client, examiner) -> None:
+    case = create_case(client, examiner)
+    evidence = upload(client, examiner, case["id"]).json()
+    response = client.post(
+        "/api/analyze",
+        json={"evidence_id": evidence["id"], "modules": ["identity_match"]},
+        headers=examiner,
+    )
+    assert response.status_code == 202, response.text
+    job_ids = response.json()["job_ids"]
+    assert len(job_ids) == 1
+    job = client.get(f"/api/jobs/{job_ids[0]}", headers=examiner).json()
+    assert job["module_name"] == "identity_match"
+
+
 def test_closed_case_refuses_new_analysis(client, examiner) -> None:
     case = create_case(client, examiner)
     evidence = upload(client, examiner, case["id"]).json()

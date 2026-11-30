@@ -62,7 +62,8 @@ Invoke-Stage -Name 'models' -Packages @(
     'onnxruntime',
     'faster-whisper',
     'ultralytics',
-    'transformers'
+    'transformers',
+    'speechbrain'
 )
 
 Invoke-Stage -Name 'output and tests' -Packages @(
@@ -77,7 +78,7 @@ import importlib
 mods = ['fastapi','uvicorn','sqlalchemy','pydantic','jwt','bcrypt',
         'torch','torchvision','cv2','numpy','PIL',
         'insightface','onnxruntime','faster_whisper','ultralytics','transformers',
-        'reportlab','pytest','httpx']
+        'speechbrain','reportlab','pytest','httpx']
 bad = []
 for m in mods:
     try:
