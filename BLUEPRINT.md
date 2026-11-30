@@ -1184,7 +1184,7 @@ rather than claiming precise language identification.
 
 ### C.5 Verification evidence
 
-- Unit tests: 84 passed, no model loads.
+- Unit tests: 86 passed, no model loads.
 - Day 0 gate: 8/8 sections, `failures: none`; BLIP cold caption 13.2 s, Qwen
   cold answer 10.2 s. Both checkpoints are provisioned once with
   `local_files_only=True` inference afterwards.
@@ -1196,5 +1196,73 @@ rather than claiming precise language identification.
 
 ---
 
-*End of blueprint. Version 2.0 plan with the 2026-11-30 extended appendix.
-Supersedes v1 in full where the two conflict.*
+## Appendix D — Scalable forensic deployment (2026-11-30)
+
+The user asked whether the backend could be built for real use with online
+access allowed, then chose Docker Compose, self-hosted free models, all media
+allowed, and **fast batch** CCTV rather than continuous streaming. This
+appendix records the architecture delivered under those choices.
+
+### D.1 Service topology
+
+| Service | Responsibility | Scaling rule |
+|---|---|---|
+| `init` | Idempotent schema/custody-trigger bootstrap | Runs once before replicas start |
+| `api` | Auth, custody, job creation, result/review/report APIs | Stateless; scale with request concurrency |
+| `stream` | CCTV REST batches, WebSocket frames, chat/timeline read paths | Stateless; scale with camera count |
+| `worker` | Runs analysis pipelines from the durable queue | Scale independently by CPU cores |
+| `postgres` | System of record for jobs, custody, results, and audit | Single primary; backup is a separate concern |
+| `redis` | Durable Stream notifications and dispatch acceleration | Notification loss is repaired from Postgres |
+
+API replicas never run inference. Worker replicas claim jobs atomically with
+`FOR UPDATE SKIP LOCKED`, so duplicate execution is prevented without a global
+Python lock. A partial unique index prevents two API replicas from enqueueing
+the same evidence/module pair. Stale `RUNNING` jobs are requeued with an audit
+event after worker recovery.
+
+### D.2 Deployment contract
+
+- `CV_DATABASE_URL` switches the app from SQLite to Postgres. Postgres installs
+  the same append-only audit and evidence-immutability triggers as SQLite.
+- `CV_REDIS_URL` enables Redis Streams notifications. Postgres remains the
+  source of truth, so Redis is an accelerator rather than a dependency for data
+  integrity.
+- `CV_WORKER_ENABLED=false` keeps API/stream replicas free of model memory.
+  `CV_WORKER_THREADS` controls in-process module parallelism per worker pod.
+- `GET /api/system/deployment` reports mode, broker, database, worker id, queue
+  depth, and active model locks.
+- `POST /api/cctv/batches` accepts up to `CV_CCTV_MAX_FRAMES_PER_BATCH` (4)
+  base64 frames, analyses them off the event loop, and writes one immutable JSON
+  event per frame. Frames are never stored as originals.
+- Model checkpoints are mounted from the host's `backend/weights` directory. No
+  runtime model download or hosted inference call is performed.
+
+See `DEPLOYMENT.md` for commands, environment variables, recovery behaviour,
+and explicit limits.
+
+### D.3 What this does and does not deliver
+
+Delivered: durable jobs, multi-replica custody, atomic claims, independent API/
+stream/worker scaling, recovery of interrupted jobs, shared artifact storage,
+fast-batch CCTV, and honest deployment telemetry.
+
+Not delivered: RTSP ingest, object tracking, true sub-second real-time
+inference, autoscaling, Kubernetes manifests, S3/MinIO object storage,
+photogrammetric 3D reconstruction, or court-defensible model validation. CPU
+latency is unchanged by adding replicas; BLIP ~13–17 s, Qwen ~10–13 s, and
+fusion ~72 s were measured on this host during verification.
+
+### D.4 Verification evidence
+
+- Unit tests: 86 passed, no model loads.
+- Day 0 gate: 8/8 sections, `failures: none`; BLIP and Qwen stayed local.
+- Smoke test: 13 real module runs plus a hash-stamped PDF in 207 s.
+- Frontend: `tsc --noEmit && vite build` passes.
+- `docker compose config --quiet` passes. The container image build could not
+  be executed in this environment because the Docker Desktop Linux daemon was
+  not running; this is recorded rather than claimed as verified.
+
+---
+
+*End of blueprint. Version 2.0 plan with the 2026-11-30 extended and deployment
+appendices. Supersedes v1 in full where the two conflict.*

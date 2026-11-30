@@ -31,9 +31,16 @@ async def lifespan(_app: FastAPI):
     init_db()
     swept = worker.sweep_interrupted()
     if swept:
-        log.warning("marked %s interrupted job(s) as failed", swept)
-    worker.start()
-    log.info("%s %s ready (demo_mode=%s)", settings.app_name, __version__, settings.demo_mode)
+        log.warning("recovered %s interrupted job(s)", swept)
+    if settings.worker_enabled:
+        worker.start()
+    log.info(
+        "%s %s ready (demo_mode=%s, worker=%s)",
+        settings.app_name,
+        __version__,
+        settings.demo_mode,
+        "enabled" if settings.worker_enabled else "external",
+    )
     try:
         yield
     finally:

@@ -38,9 +38,10 @@ Login: `examiner@crimevision.local` / `Demo#2026` (or `admin@crimevision.local`)
 ## Verification
 
 ```powershell
-.\backend\.venv\Scripts\python.exe -m pytest                     # 84 tests, no model loads
+.\backend\.venv\Scripts\python.exe -m pytest                     # 86 tests, no model loads
 .\backend\.venv\Scripts\python.exe backend\scripts\day0_gate.py  # 8 checkpoints + polarity (downloads once)
-.\backend\.venv\Scripts\python.exe backend\scripts\smoke_test.py # 13 real module runs + PDF, ~140 s
+.\backend\.venv\Scripts\python.exe backend\scripts\smoke_test.py # 13 real module runs + PDF, ~207 s
+docker compose config --quiet                                   # distributed stack syntax
 ```
 
 `day0_gate.json` and `deepfake_selection.json` in `backend/weights/` are the
@@ -103,17 +104,20 @@ Extended capabilities (all offline, all decision support):
 | Case timeline | Ordering of completed case results with 5 s proximity links | Proximity is a lead, not proof of a relationship |
 | Evidence fusion | Cross-modal link matrix with a local grounded brief | Never merges identities or infers causation |
 | Case chat | Qwen answers grounded in stored case results only | No retrieval beyond this case, no internet |
-| CCTV | Base64 frames via REST or a token-authenticated WebSocket | Frame-oriented, not continuous server-side capture |
-| Scaling | `CV_WORKER_THREADS` (default 1), per-module locks, serialised SQLite writes | One machine; more instances share the vault |
+| CCTV | Base64 frames via REST, bounded fast batches, or a token-authenticated WebSocket | Frame-oriented, not continuous server-side capture |
+| Scaling | Postgres custody, Redis Stream notifications, atomic job claims, replicaable API/worker/stream services | CPU-only; model latency still limits throughput |
 
-Deliberately absent: GPU inference, cloud APIs, cloud LLM calls, 1:N face
-search, galleries, watchlists, real criminal-record lookup, Docker, and
+Deliberately absent: GPU inference, cloud LLM calls, 1:N face search, galleries,
+watchlists, real criminal-record lookup, continuous camera capture, and
 replay-mode fake results. An offline dataset drop zone and validator exist at
 `backend/datasets/` — see that folder's README.
 
-To scale horizontally on CPU, set `CV_WORKER_THREADS=2` (up to the available
-cores) and inspect `GET /api/system/deployment`. Deploy additional instances
-against the same vault; custody writes are serialised per process.
+The default `python`/SQLite path remains a single-machine deployment. For a
+multi-replica deployment, use `docker compose up -d --build` (see
+`DEPLOYMENT.md`). API and stream replicas are stateless; worker replicas claim
+jobs with `FOR UPDATE SKIP LOCKED` from Postgres, so jobs are durable and are
+not run twice. Set `CV_WORKER_THREADS` per worker replica and inspect
+`GET /api/system/deployment` for mode, broker, database, and queue depth.
 
 A **research-only CPU trainer** was later added for the video module. It runs
 alongside the unchanged COCO detector and must pass a held-out gate before its

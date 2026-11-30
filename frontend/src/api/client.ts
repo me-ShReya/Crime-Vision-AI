@@ -2,6 +2,7 @@ import type {
   AuditEntry,
   CaseDetail,
   CaseSummary,
+  CCTVFrameBatchResponse,
   CCTVFrameResponse,
   ChatMessage,
   ChatResponse,
@@ -169,6 +170,17 @@ export const api = {
     timestamp?: string;
   }) =>
     request<CCTVFrameResponse>("/cctv/frames", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  cctvBatch: (payload: {
+    case_id: number;
+    frames: string[];
+    camera?: string;
+    timestamp?: string;
+  }) =>
+    request<CCTVFrameBatchResponse>("/cctv/batches", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

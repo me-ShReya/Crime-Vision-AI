@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import __version__, worker
 from ..config import settings
+from ..db import database_label
 from ..deps import get_current_user, get_db
 from ..models import User
 from ..schemas import DeploymentOut, HealthOut, ModelOut
@@ -222,6 +223,7 @@ def weights(_user: User = Depends(get_current_user)) -> dict:
 def deployment(_user: User = Depends(get_current_user)) -> DeploymentOut:
     """Runtime scale information for deployment planning and health checks."""
     counters = worker.stats()
+    distributed = worker.distributed()
     return DeploymentOut(
         configured_workers=max(1, settings.worker_threads),
         active_workers=worker.active_workers(),
@@ -230,5 +232,17 @@ def deployment(_user: User = Depends(get_current_user)) -> DeploymentOut:
         completed=counters.get("completed", 0),
         failed=counters.get("failed", 0),
         model_locks=worker.module_locks(),
-        disclaimer="Scale-out is CPU-only; deploy multiple instances against the shared vault.",
+        mode="distributed" if distributed else "local",
+        broker=worker.broker_label(),
+        database=database_label(),
+        worker_id=settings.worker_id,
+        shared_vault=Path(settings.vault_dir).exists(),
+        disclaimer=(
+            "CPU-only inference. Distributed mode uses Postgres for custody and "
+            "Redis Streams for job notifications across replicas; running jobs "
+            "are requeued after worker recovery."
+            if distributed
+            else "CPU-only local single-process mode; multi-instance deployment "
+            "requires Postgres and Redis."
+        ),
     )

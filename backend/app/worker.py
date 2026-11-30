@@ -1,13 +1,16 @@
-"""Bounded, scale-configurable inference worker.
+"""Durable, horizontally scalable inference worker.
 
-Pipelines run in a small pool of daemon threads. SQLite writes are serialised by
-a lock so multiple workers can share one vault without corrupting custody
-records. Calls into the same model are serialised by a per-module lock, which
-keeps lazily loaded torch/Whisper/YOLO singletons thread-safe while letting
-different modules run in parallel.
+Two modes share one execution path:
 
-A timed-out pipeline is abandoned rather than killed: Python cannot safely kill
-a thread mid-inference. The leak is bounded by the module cap and logged.
+* ``local`` (default): an in-process bounded queue, for tests and development.
+* ``distributed``: Redis Streams carry job *notifications*, while Postgres is
+  the system of record. Claiming uses ``FOR UPDATE SKIP LOCKED`` so any number
+  of worker processes can take jobs without double-running them.
+
+Model singletons are process-wide. Per-module locks serialise calls into a
+given checkpoint while allowing unrelated modules to run in parallel. A timed
+out pipeline is abandoned rather than killed: Python cannot safely kill a
+thread mid-inference.
 """
 
 from __future__ import annotations
@@ -16,15 +19,17 @@ import json
 import logging
 import queue
 import threading
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+from sqlalchemy import func, select
 
 from . import audit, storage
 from .config import settings
-from .db import SessionLocal
+from .db import SessionLocal, is_postgres
 from .models import AnalysisJob, AnalysisResult, Evidence, utcnow
 from .pipelines.context import PipelineContext
 from .pipelines.registry import get_pipeline
@@ -38,15 +43,102 @@ _db_lock = threading.RLock()
 _locks_guard = threading.Lock()
 _module_locks: dict[str, threading.Lock] = {}
 _stats = {"completed": 0, "failed": 0}
+_redis_client: Any = None
+_redis_guard = threading.Lock()
 
 CORRELATION_MODULES = {"forensic_timeline", "evidence_fusion"}
+KNOWN_MODULES = {
+    "image_verify",
+    "face_match",
+    "video_scan",
+    "audio_scan",
+    "genetic_screen",
+    "identity_match",
+    "scene_describe",
+    "scene_3d",
+    "text_scan",
+    "forensic_timeline",
+    "evidence_fusion",
+    "cctv",
+}
 
 
 class QueueFull(RuntimeError):
     pass
 
 
+def distributed() -> bool:
+    return bool((settings.redis_url or "").strip())
+
+
+def broker_label() -> str:
+    return "redis-streams" if distributed() else "in-process"
+
+
+def _redis():
+    global _redis_client
+    if _redis_client is None:
+        with _redis_guard:
+            if _redis_client is None:
+                import redis  # imported only in distributed mode
+
+                _redis_client = redis.from_url(
+                    settings.redis_url, decode_responses=True, socket_timeout=5
+                )
+    return _redis_client
+
+
+def _ensure_group() -> None:
+    if not distributed():
+        return
+    try:
+        # mkstream creates the stream itself; do not add a dummy message or
+        # every worker loop would publish one noise event per second.
+        _redis().xgroup_create(
+            settings.redis_stream, settings.redis_group, id="$", mkstream=True
+        )
+        _redis().xtrim(settings.redis_stream, maxlen=10000, approximate=True)
+    except Exception as exc:  # noqa: BLE001 - group already exists is expected
+        if "BUSYGROUP" not in str(exc):
+            log.warning("Redis stream setup failed: %s", exc)
+
+
+def _publish(job_id: int) -> None:
+    if not distributed():
+        return
+    try:
+        _redis().xadd(settings.redis_stream, {"job_id": str(job_id)})
+    except Exception as exc:  # noqa: BLE001 - DB rows are the durable fallback
+        log.warning("Redis publish failed for job %s: %s", job_id, exc)
+
+
+def _scan_queued(limit: int = 32) -> None:
+    """Republish queued rows. Repairs notifications lost during a Redis outage."""
+    with SessionLocal() as db:
+        rows = db.execute(
+            select(AnalysisJob.id)
+            .where(AnalysisJob.status == "QUEUED")
+            .order_by(AnalysisJob.id)
+            .limit(limit)
+        ).scalars()
+        for job_id in rows:
+            _publish(int(job_id))
+
+
 def depth() -> int:
+    if distributed():
+        try:
+            with SessionLocal() as db:
+                return int(
+                    db.execute(
+                        select(func.count(AnalysisJob.id)).where(
+                            AnalysisJob.status == "QUEUED"
+                        )
+                    ).scalar_one()
+                )
+        except Exception as exc:  # noqa: BLE001 - health must stay responsive
+            log.warning("queue depth lookup failed: %s", exc)
+            return _jobs.qsize()
     return _jobs.qsize()
 
 
@@ -60,7 +152,9 @@ def active_workers() -> int:
 
 def module_locks() -> dict[str, bool]:
     with _locks_guard:
-        return {name: lock.locked() for name, lock in _module_locks.items()}
+        for name in sorted(KNOWN_MODULES):
+            _module_locks.setdefault(name, threading.Lock())
+        return {name: lock.locked() for name, lock in sorted(_module_locks.items())}
 
 
 def _lock_for(module: str) -> threading.Lock:
@@ -68,7 +162,17 @@ def _lock_for(module: str) -> threading.Lock:
         return _module_locks.setdefault(module, threading.Lock())
 
 
+@contextmanager
+def inference_lock(module: str) -> Iterator[None]:
+    """Serialise a direct inference caller (for example CCTV) with workers."""
+    with _lock_for(module):
+        yield
+
+
 def enqueue(job_id: int) -> None:
+    if distributed():
+        _publish(job_id)
+        return
     try:
         _jobs.put_nowait(job_id)
     except queue.Full as exc:
@@ -79,6 +183,9 @@ def start() -> None:
     if active_workers() > 0:
         return
     _stop.clear()
+    if distributed():
+        _ensure_group()
+        _scan_queued()
     count = max(1, settings.worker_threads)
     for index in range(count):
         thread = threading.Thread(
@@ -87,7 +194,10 @@ def start() -> None:
         thread.start()
         _threads.append(thread)
     log.info(
-        "inference worker started (%s thread(s), queue capacity %s)", count, settings.queue_max
+        "inference worker started (%s thread(s), broker=%s, queue capacity %s)",
+        count,
+        broker_label(),
+        settings.queue_max,
     )
 
 
@@ -95,7 +205,42 @@ def stop() -> None:
     _stop.set()
 
 
+def _distributed_loop() -> None:
+    consumer = f"{settings.worker_id}-{threading.get_ident()}"
+    idle_since = 0.0
+    import time
+
+    while not _stop.is_set():
+        try:
+            _ensure_group()
+            response = _redis().xreadgroup(
+                settings.redis_group,
+                consumer,
+                {settings.redis_stream: ">"},
+                count=1,
+                block=1000,
+            )
+            if response:
+                for _stream, messages in response:
+                    for message_id, fields in messages:
+                        try:
+                            _run(int(fields.get("job_id", 0)))
+                        finally:
+                            _redis().xack(
+                                settings.redis_stream, settings.redis_group, message_id
+                            )
+            if time.monotonic() - idle_since > 5:
+                _scan_queued()
+                idle_since = time.monotonic()
+        except Exception:  # noqa: BLE001 - the loop must never die
+            log.exception("distributed worker loop error")
+            _stop.wait(1.0)
+
+
 def _loop() -> None:
+    if distributed():
+        _distributed_loop()
+        return
     while not _stop.is_set():
         try:
             job_id = _jobs.get(timeout=0.5)
@@ -115,9 +260,7 @@ def _call_with_timeout(module: str, ctx: PipelineContext):
     pipeline = get_pipeline(module)
     seconds = settings.module_timeouts.get(module, 300)
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"pipe-{module}")
-    # Model singletons are process-wide. Serialise each module so a second
-    # worker cannot load or mutate the same checkpoint mid-inference.
-    with _lock_for(module):
+    with inference_lock(module):
         try:
             future = executor.submit(pipeline, ctx)
             try:
@@ -231,16 +374,29 @@ def _case_events(db, case_id: int, evidence_id: int) -> list[dict[str, Any]]:
     return events
 
 
+def _claim(db, job_id: int) -> AnalysisJob | None:
+    """Atomically claim one queued job; never claim it twice."""
+    query = db.query(AnalysisJob).filter(AnalysisJob.id == job_id).filter(
+        AnalysisJob.status == "QUEUED"
+    )
+    if is_postgres():
+        query = query.with_for_update(skip_locked=True)
+    job = query.first()
+    if job is None:
+        return None
+    job.status = "RUNNING"
+    job.started_at = utcnow()
+    job.claimed_by = settings.worker_id
+    db.commit()
+    return job
+
+
 def _run(job_id: int) -> None:
     # --- transaction 1: claim the job and build an immutable input context ---
     with _db_lock, SessionLocal() as db:
-        job = db.get(AnalysisJob, job_id)
-        if job is None or job.status != "QUEUED":
+        job = _claim(db, int(job_id))
+        if job is None:
             return
-
-        job.status = "RUNNING"
-        job.started_at = utcnow()
-        db.commit()
 
         evidence = db.get(Evidence, job.evidence_id)
         if evidence is None:
@@ -259,7 +415,6 @@ def _run(job_id: int) -> None:
             params["case_events"] = _case_events(db, job.case_id, job.evidence_id)
 
         artifact_dir = storage.artifact_dir(job.case_id, job.evidence_id)
-        artifact_dir.mkdir(parents=True, exist_ok=True)
         ctx = PipelineContext(
             evidence_id=evidence.id,
             case_id=evidence.case_id,
@@ -330,6 +485,7 @@ def _run(job_id: int) -> None:
                 "label": result.label,
                 "latency_ms": result.latency_ms,
                 "evidence_id": evidence_id,
+                "worker": settings.worker_id,
             },
         )
         db.commit()
@@ -357,20 +513,22 @@ def _fail(db, job: AnalysisJob, message: str) -> None:
 
 
 def run_now(job_id: int) -> None:
-    """Run a queued job synchronously.
-
-    Used by the seed script and tests so they do not need a live worker thread.
-    """
+    """Run a queued job synchronously (seed script and tests)."""
     _run(job_id)
 
 
 def sweep_interrupted() -> int:
-    """Mark jobs that were RUNNING when the process died as FAILED."""
+    """Recover stale RUNNING jobs.
+
+    Local mode keeps the old fail-closed behaviour. Distributed mode requeues
+    them: another worker may be healthy and the job itself is still valid.
+    """
+    timeout = max(settings.module_timeouts.values())
     cutoff = (
-        datetime.now(timezone.utc)
-        - timedelta(seconds=2 * max(settings.module_timeouts.values()))
+        datetime.now(timezone.utc) - timedelta(seconds=2 * timeout)
     ).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
+    requeued: list[int] = []
     with _db_lock, SessionLocal() as db:
         stale = (
             db.query(AnalysisJob)
@@ -380,17 +538,33 @@ def sweep_interrupted() -> int:
             .all()
         )
         for job in stale:
-            job.status = "FAILED"
-            job.error = "interrupted: the process restarted while this job was running"
-            job.finished_at = utcnow()
+            if distributed():
+                job.status = "QUEUED"
+                job.started_at = None
+                job.finished_at = None
+                job.error = None
+                job.claimed_by = None
+                job.queued_at = utcnow()
+                action = "analysis.requeued"
+                details: dict[str, Any] = {"reason": "worker_recovery"}
+            else:
+                job.status = "FAILED"
+                job.error = "interrupted: the process restarted while this job was running"
+                job.finished_at = utcnow()
+                action = "analysis.failed"
+                details = {"reason": "interrupted"}
             audit.record(
                 db,
-                "analysis.failed",
+                action,
                 case_id=job.case_id,
                 entity_type="analysis_job",
                 entity_id=job.id,
-                details={"reason": "interrupted"},
+                details=details,
             )
+            if distributed():
+                requeued.append(job.id)
         if stale:
             db.commit()
-        return len(stale)
+    for job_id in requeued:
+        _publish(job_id)
+    return len(stale)

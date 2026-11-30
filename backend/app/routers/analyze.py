@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit, worker
@@ -124,38 +125,45 @@ def _submit(
 
     job_ids: list[int] = []
     for module in payload.modules:
-        existing = (
-            db.query(AnalysisJob)
-            .filter(AnalysisJob.evidence_id == evidence.id)
-            .filter(AnalysisJob.module_name == module)
-            .filter(AnalysisJob.status.in_(("QUEUED", "RUNNING")))
-            .order_by(AnalysisJob.id.desc())
-            .first()
-        )
-        if existing is not None:
+        # The partial unique index is the final authority when two API replicas
+        # submit the same evidence/module pair at the same instant.
+        try:
+            with db.begin_nested():
+                job = AnalysisJob(
+                    case_id=evidence.case_id,
+                    evidence_id=evidence.id,
+                    module_name=module,
+                    status="QUEUED",
+                    params_json=json.dumps(
+                        {
+                            **payload.params,
+                            **(
+                                {"pair_evidence_id": payload.pair_evidence_id}
+                                if module == "face_match"
+                                else {}
+                            ),
+                        }
+                    ),
+                )
+                db.add(job)
+                db.flush()
+        except IntegrityError:
+            existing = (
+                db.query(AnalysisJob)
+                .filter(AnalysisJob.evidence_id == evidence.id)
+                .filter(AnalysisJob.module_name == module)
+                .filter(AnalysisJob.status.in_(("QUEUED", "RUNNING")))
+                .order_by(AnalysisJob.id.desc())
+                .first()
+            )
+            if existing is None:
+                raise HTTPException(
+                    status_code=409, detail="Concurrent analysis submission conflict"
+                ) from None
             job_ids.append(existing.id)
             continue
 
-        job = AnalysisJob(
-            case_id=evidence.case_id,
-            evidence_id=evidence.id,
-            module_name=module,
-            status="QUEUED",
-            params_json=json.dumps(
-                {
-                    **payload.params,
-                    **(
-                        {"pair_evidence_id": payload.pair_evidence_id}
-                        if module == "face_match"
-                        else {}
-                    ),
-                }
-            ),
-        )
-        db.add(job)
-        db.flush()
         job_ids.append(job.id)
-
         audit.record(
             db,
             "analysis.queued",

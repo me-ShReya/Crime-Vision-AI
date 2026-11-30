@@ -246,6 +246,14 @@ export interface CCTVFrameResponse {
   latency_ms: number;
 }
 
+export interface CCTVFrameBatchResponse {
+  case_id: number;
+  camera: string;
+  frames: CCTVFrameResponse[];
+  disclaimer: string;
+  total_latency_ms: number;
+}
+
 export interface DeploymentInfo {
   configured_workers: number;
   active_workers: number;
@@ -254,5 +262,10 @@ export interface DeploymentInfo {
   completed: number;
   failed: number;
   model_locks: Record<string, boolean>;
+  mode: string;
+  broker: string;
+  database: string;
+  worker_id: string;
+  shared_vault: boolean;
   disclaimer: string;
 }

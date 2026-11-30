@@ -29,6 +29,19 @@ class Settings(BaseSettings):
     demo_mode: str = "live"
 
     db_path: Path = BACKEND_DIR / "crime_vision.db"
+    # When set, this is the system of record. Postgres is the supported
+    # multi-instance backend; SQLite remains the local-development default.
+    database_url: str | None = None
+    # Redis Streams carries job notifications. The database remains the source
+    # of truth, so a missing Redis service degrades to slower polling rather
+    # than losing work.
+    redis_url: str | None = None
+    redis_stream: str = "crimevision.jobs"
+    redis_group: str = "crimevision-workers"
+    deployment_mode: str = "local"  # local | distributed
+    worker_enabled: bool = True
+    worker_id: str = "local"
+    replicas: int = 1
     weights_dir: Path = BACKEND_DIR / "weights"
     vault_dir: Path = BACKEND_DIR / "evidence_vault"
     fixtures_dir: Path = BACKEND_DIR / "fixtures"

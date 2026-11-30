@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit, storage
@@ -141,8 +142,28 @@ def _persist_evidence(
         captured_at=captured_at,
         uploaded_by=user.id,
     )
-    db.add(item)
-    db.flush()
+    try:
+        # A second API replica can pass the duplicate check above at the same
+        # instant. The unique case/hash index is the final authority.
+        with db.begin_nested():
+            db.add(item)
+            db.flush()
+    except IntegrityError:
+        existing = (
+            db.query(Evidence)
+            .filter(Evidence.case_id == case_id)
+            .filter(Evidence.sha256_hash == digest)
+            .one_or_none()
+        )
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Identical file already uploaded as evidence {existing.id}"
+                if existing is not None
+                else "Concurrent evidence upload conflict"
+            ),
+        ) from None
+
     audit.record(
         db,
         "evidence.uploaded",

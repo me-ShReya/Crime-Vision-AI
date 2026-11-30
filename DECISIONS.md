@@ -175,13 +175,41 @@ contract before implementation.
 | Timeline / fusion | Deterministic indexes of completed results; 5 s proximity window and complementary-modality pairs; Qwen only phrases the brief | Links carry `confidence: null` and are labelled leads. No identity is merged across evidence. |
 | Multilingual audio | Expose `language` and `translate` analysis params on `audio_scan` | Whisper auto-detects by default; explicit language/English translation is available. No claim that every downstream module is multilingual. |
 | Real-time CCTV | Token-authenticated `/api/ws/cctv/{case_id}` frames plus REST `/api/cctv/frames` | Frame-oriented, not continuous server capture. Frames are transient: only derived metadata and the frame SHA-256 are written. |
-| Scalable deployment | `CV_WORKER_THREADS` pool (default 1), per-module locks, one SQLite write lock, `/api/system/deployment` counters | CPU-only scale-out. Threads are not killed on timeout; the leak is bounded by the module cap and logged. Horizontal scaling requires multiple instances sharing the vault. |
+| Scalable deployment | Initially a `CV_WORKER_THREADS` pool; replaced by Postgres + Redis Streams + replicaable services in the Docker Compose deployment | CPU-only scale-out. SQLite/in-process mode remains for development; true multi-replica deployment requires Postgres and Redis. See the 2026-11-30 deployment section below. |
 
 Both checkpoints are provisioned once by `day0_gate.py` and never fetched at
 runtime. The gate now records 8 sections with `failures: none`; the smoke test
-runs 13 modules plus a PDF in 137 s on this CPU. Unit tests stay at 84 and load
-no model. The orchestration changes were validated by the full test suite, the
-Day 0 gate, the smoke test and the frontend `tsc --noEmit && vite build`.
+runs 13 modules plus a PDF in 207 s on the final verification run. Unit tests
+are now 86 and load no model. The orchestration changes were validated by the
+full test suite, the Day 0 gate, the smoke test and the frontend
+`tsc --noEmit && vite build`.
+
+## Scalable deployment (2026-11-30, follow-up)
+
+The user confirmed Docker Compose, self-hosted free models, all media allowed,
+and "fast batch" rather than continuous CCTV capture. The earlier thread pool
+was therefore not hardened in place; a real multi-replica architecture was
+added while preserving the local SQLite path.
+
+| Choice | Decision | Evidence / limitation |
+|---|---|---|
+| System of record | Postgres when `CV_DATABASE_URL` is set; SQLite otherwise | Multi-writer custody and job claims need Postgres MVCC. The same append-only audit and evidence-immutability triggers are installed on both engines. |
+| Queue | Redis Streams notifications plus Postgres job rows | Redis is an accelerator, not the source of truth. Lost notifications are repaired by periodic `QUEUED` scans; jobs survive Redis/API restarts. |
+| Claiming | `FOR UPDATE SKIP LOCKED` and a partial unique index on active evidence/module jobs | Two worker replicas cannot run one job; two API replicas cannot enqueue duplicates. SQLite stays process-local. |
+| Recovery | Stale `RUNNING` jobs are requeued in distributed mode | Local mode still fails them, preserving the earlier fail-closed demo behaviour. Recovery writes an audit event. |
+| Services | `api`, `stream`, and `worker` are separate Compose services; `init` bootstraps schema | API replicas never run inference. Stream replicas own CCTV traffic. Workers can be scaled independently. |
+| CCTV | Added bounded `/api/cctv/batches` and moved inference off the async event loop | Fast batch only. No RTSP sampler, tracker, or continuous multi-camera state is claimed. |
+| Storage | Shared Docker volume for originals/derived artifacts and host-mounted model weights | Simple on one host. A future S3/MinIO object store would require a storage adapter, not just a volume change. |
+| Cost | Self-hosted open-weight models only | No cloud API fees or evidence upload in the implemented stack. Hardware, power, and storage remain real costs. |
+
+`docker compose config --quiet` passed. An actual image build was attempted but
+could not run because the Docker Desktop Linux daemon was not available in this
+environment; no built-image claim is made.
+
+This makes the "scalable forensic deployment" theme deployable on one Docker
+host with independent replica counts. It does **not** make the system a
+production forensic platform: latency is unchanged, model validation is absent,
+and continuous real-time CCTV remains out of scope.
 
 ## References
 

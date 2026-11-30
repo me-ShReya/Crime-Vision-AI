@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from .. import audit, worker
 from ..config import settings
@@ -30,6 +31,8 @@ from ..pipelines.forensic_timeline import _event_time
 from ..pipelines.local_models import chat_complete
 from ..pipelines.video_scan import _detect, _yolo
 from ..schemas import (
+    CCTVFrameBatchIn,
+    CCTVFrameBatchOut,
     CCTVFrameIn,
     CCTVFrameOut,
     ChatIn,
@@ -222,13 +225,16 @@ def _analyse_frame(
     if frame is None:
         raise HTTPException(status_code=422, detail="Frame is not a decodable image")
 
-    model = _yolo()
-    height, width = frame.shape[:2]
-    detections = [
-        det
-        for det in _detect(model, frame, 640, settings.yolo_conf, "cctv")
-        if det["cls"] in {"person", "car", "truck", "bus", "bicycle", "motorcycle"}
-    ][:40]
+    # CCTV shares the same YOLO singleton as video_scan. Serialise here or two
+    # replicas in one process could corrupt lazy model state.
+    with worker.inference_lock("video_scan"):
+        model = _yolo()
+        height, width = frame.shape[:2]
+        detections = [
+            det
+            for det in _detect(model, frame, 640, settings.yolo_conf, "cctv")
+            if det["cls"] in {"person", "car", "truck", "bus", "bicycle", "motorcycle"}
+        ][:40]
 
     counts: dict[str, int] = {}
     for det in detections:
@@ -244,9 +250,16 @@ def _analyse_frame(
         "frame_sha256": digest,
         "detections": detections,
         "summary": summary,
+        "disclaimer": DISCLAIMER,
     }
-    with (derived / "events.jsonl").open("a", encoding="utf-8") as sink:
-        sink.write(json.dumps(event, default=str) + "\n")
+    # One immutable file per frame event. Append-only JSONL is unsafe when
+    # several API replicas write to the same shared vault concurrently.
+    event_path = derived / f"{digest[:16]}-{int(time.time() * 1000)}.json"
+    try:
+        with event_path.open("x", encoding="utf-8") as sink:
+            json.dump(event, sink, default=str)
+    except FileExistsError:
+        pass
 
     audit.record(
         db,
@@ -269,20 +282,66 @@ def _analyse_frame(
     )
 
 
+def _decode_frame(encoded: str) -> bytes:
+    try:
+        return base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(
+            status_code=422, detail="Frame must be base64-encoded JPEG"
+        ) from None
+
+
 @router.post("/cctv/frames", response_model=CCTVFrameOut)
-def analyse_cctv_frame(
+async def analyse_cctv_frame(
     payload: CCTVFrameIn,
     db: Session = Depends(get_db),
     user: User = Depends(require_examiner),
 ) -> CCTVFrameOut:
     if db.get(Case, payload.case_id) is None:
         raise HTTPException(status_code=404, detail="Case not found")
-    try:
-        frame_data = base64.b64decode(payload.frame, validate=True)
-    except (binascii.Error, ValueError):
-        raise HTTPException(status_code=422, detail="Frame must be base64-encoded JPEG") from None
-    return _analyse_frame(
-        payload.case_id, frame_data, payload.camera, payload.timestamp, db, user
+    frame_data = _decode_frame(payload.frame)
+    # Inference runs off the event loop so other requests stay responsive.
+    return await run_in_threadpool(
+        _analyse_frame,
+        payload.case_id,
+        frame_data,
+        payload.camera,
+        payload.timestamp,
+        db,
+        user,
+    )
+
+
+@router.post("/cctv/batches", response_model=CCTVFrameBatchOut)
+async def analyse_cctv_batch(
+    payload: CCTVFrameBatchIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_examiner),
+) -> CCTVFrameBatchOut:
+    """Bounded fast-batch CCTV analysis, not continuous camera capture."""
+    if db.get(Case, payload.case_id) is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    started = time.perf_counter()
+    results: list[CCTVFrameOut] = []
+    for encoded in payload.frames:
+        frame_data = _decode_frame(encoded)
+        results.append(
+            await run_in_threadpool(
+                _analyse_frame,
+                payload.case_id,
+                frame_data,
+                payload.camera,
+                payload.timestamp,
+                db,
+                user,
+            )
+        )
+    return CCTVFrameBatchOut(
+        case_id=payload.case_id,
+        camera=payload.camera,
+        frames=results,
+        disclaimer=DISCLAIMER,
+        total_latency_ms=int((time.perf_counter() - started) * 1000),
     )
 
 
@@ -323,7 +382,8 @@ async def cctv_stream(websocket: WebSocket, case_id: int) -> None:
                 await websocket.send_json({"error": "invalid base64 frame"})
                 continue
             with SessionLocal() as db:
-                out = _analyse_frame(
+                out = await run_in_threadpool(
+                    _analyse_frame,
                     case_id,
                     frame_data,
                     str(message.get("camera") or "camera-01")[:80],

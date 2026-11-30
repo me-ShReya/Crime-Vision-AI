@@ -203,6 +203,9 @@ def test_deployment_status_is_honest_about_cpu_scaling(client, examiner) -> None
     assert body["active_workers"] >= 0
     assert body["queue_capacity"] > 0
     assert "CPU-only" in body["disclaimer"]
+    assert body["mode"] in {"local", "distributed"}
+    assert body["broker"] in {"in-process", "redis-streams"}
+    assert body["database"] in {"sqlite", "postgresql"}
 
 
 def test_cctv_frame_endpoint_accepts_base64_jpeg(client, examiner, monkeypatch) -> None:
@@ -230,6 +233,76 @@ def test_cctv_frame_endpoint_accepts_base64_jpeg(client, examiner, monkeypatch) 
     )
     assert response.status_code == 200, response.text
     assert response.json()["detections"][0]["cls"] == "person"
+
+
+def test_cctv_batch_endpoint_is_bounded(client, examiner, monkeypatch) -> None:
+    def fake_analyse(case_id, frame_data, camera, timestamp, db, user):
+        return CCTVFrameOut(
+            case_id=case_id,
+            camera=camera,
+            frame_sha256=hashlib.sha256(frame_data).hexdigest(),
+            detections=[],
+            summary="none",
+            disclaimer="Decision support only.",
+            latency_ms=1,
+        )
+
+    monkeypatch.setattr(intelligence, "_analyse_frame", fake_analyse)
+    case = create_case(client, examiner)
+    frames = [base64.b64encode(b"frame-" + bytes([index]) * 64).decode() for index in range(3)]
+    response = client.post(
+        "/api/cctv/batches",
+        json={"case_id": case["id"], "camera": "gate-02", "frames": frames},
+        headers=examiner,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["frames"]) == 3
+    assert body["frames"][0]["camera"] == "gate-02"
+    assert "Decision support only" in body["disclaimer"]
+
+
+def test_distributed_recovery_requeues_stale_jobs(client, examiner, monkeypatch) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from app.db import SessionLocal
+    from app.models import AnalysisJob
+
+    case = create_case(client, examiner)
+    with IMAGE_FIXTURE.open("rb") as handle:
+        evidence = client.post(
+            f"/api/cases/{case['id']}/evidence",
+            files={"file": ("stale.jpg", handle, "image/jpeg")},
+            headers=examiner,
+        ).json()
+    old = (
+        datetime.now(timezone.utc) - timedelta(hours=3)
+    ).isoformat().replace("+00:00", "Z")
+    with SessionLocal() as db:
+        job = AnalysisJob(
+            case_id=case["id"],
+            evidence_id=evidence["id"],
+            module_name="image_verify",
+            status="RUNNING",
+            params_json="{}",
+            queued_at=old,
+            started_at=old,
+            claimed_by="dead-worker",
+        )
+        db.add(job)
+        db.commit()
+        job_id = job.id
+
+    monkeypatch.setattr(worker, "distributed", lambda: True)
+    published: list[int] = []
+    monkeypatch.setattr(worker, "_publish", published.append)
+    assert worker.sweep_interrupted() >= 1
+    with SessionLocal() as db:
+        recovered = db.get(AnalysisJob, job_id)
+        assert recovered is not None
+        assert recovered.status == "QUEUED"
+        assert recovered.claimed_by is None
+    assert job_id in published
 
 
 def test_timeline_module_builds_events_and_links(tmp_path: Path) -> None:

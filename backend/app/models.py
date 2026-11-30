@@ -24,6 +24,7 @@ from sqlalchemy import (
     Integer,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -110,6 +111,17 @@ class AnalysisJob(Base):
             "status IN ('QUEUED','RUNNING','DONE','FAILED')", name="ck_job_status"
         ),
         Index("idx_jobs_status", "status"),
+        Index("idx_jobs_queue", "status", "queued_at"),
+        # A second API replica must not create a duplicate active job for the
+        # same evidence/module pair. DONE/FAILED rows are intentionally exempt.
+        Index(
+            "uq_jobs_active",
+            "evidence_id",
+            "module_name",
+            unique=True,
+            sqlite_where=text("status IN ('QUEUED','RUNNING')"),
+            postgresql_where=text("status IN ('QUEUED','RUNNING')"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -121,6 +133,7 @@ class AnalysisJob(Base):
     error: Mapped[str | None] = mapped_column(Text)
     queued_at: Mapped[str] = mapped_column(Text, nullable=False, default=utcnow)
     started_at: Mapped[str | None] = mapped_column(Text)
+    claimed_by: Mapped[str | None] = mapped_column(Text)
     finished_at: Mapped[str | None] = mapped_column(Text)
 
     case: Mapped[Case] = relationship(back_populates="jobs")

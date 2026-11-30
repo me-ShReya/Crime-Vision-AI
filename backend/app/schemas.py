@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .config import settings
 from .pipelines.registry import available
 
 Role = Literal["ADMIN", "EXAMINER"]
@@ -294,6 +295,23 @@ class CCTVFrameOut(BaseModel):
     latency_ms: int
 
 
+class CCTVFrameBatchIn(BaseModel):
+    case_id: int
+    frames: list[str] = Field(
+        min_length=1, max_length=settings.cctv_max_frames_per_batch
+    )
+    camera: str = Field(default="camera-01", min_length=1, max_length=80)
+    timestamp: str | None = Field(default=None, max_length=40)
+
+
+class CCTVFrameBatchOut(BaseModel):
+    case_id: int
+    camera: str
+    frames: list[CCTVFrameOut]
+    disclaimer: str
+    total_latency_ms: int
+
+
 class DeploymentOut(BaseModel):
     configured_workers: int
     active_workers: int
@@ -302,4 +320,9 @@ class DeploymentOut(BaseModel):
     completed: int
     failed: int
     model_locks: dict[str, bool]
+    mode: str = "local"
+    broker: str = "in-process"
+    database: str = "sqlite"
+    worker_id: str = "local"
+    shared_vault: bool = False
     disclaimer: str

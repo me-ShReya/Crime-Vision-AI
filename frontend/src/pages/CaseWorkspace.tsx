@@ -6,6 +6,7 @@ import type {
   CaseDetail,
   CCTVFrameResponse,
   ChatMessage,
+  DeploymentInfo,
   Evidence,
   Result,
   TimelineResponse,
@@ -56,6 +57,7 @@ export default function CaseWorkspace() {
   const [camera, setCamera] = useState("camera-01");
   const [frameResult, setFrameResult] = useState<CCTVFrameResponse | null>(null);
   const [frameBusy, setFrameBusy] = useState(false);
+  const [deployment, setDeployment] = useState<DeploymentInfo | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -91,7 +93,8 @@ export default function CaseWorkspace() {
 
   useEffect(() => {
     if (tab === "intelligence" && !timeline) void loadTimeline();
-  }, [tab, timeline, id]);
+    if (tab === "intelligence" && !deployment) void loadDeployment();
+  }, [tab, timeline, deployment, id]);
 
   const evidence = detail?.evidence ?? [];
   const selectedEvidence = useMemo(
@@ -184,6 +187,14 @@ export default function CaseWorkspace() {
       setTimeline(await api.caseTimeline(id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load timeline");
+    }
+  };
+
+  const loadDeployment = async () => {
+    try {
+      setDeployment(await api.deployment());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load deployment status");
     }
   };
 
@@ -756,6 +767,36 @@ export default function CaseWorkspace() {
                   </>
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="panel min-h-[160px] lg:col-span-2">
+            <div className="panel-head">
+              <span className="label">Deployment</span>
+              <button className="text-[11px] text-accent-soft" onClick={() => void loadDeployment()}>
+                Refresh
+              </button>
+            </div>
+            <div className="grid gap-2 p-4 text-[12px] sm:grid-cols-2 lg:grid-cols-4">
+              <p className="text-slate-300">
+                <span className="text-slate-500">Mode: </span>
+                {deployment?.mode ?? "—"}
+              </p>
+              <p className="text-slate-300">
+                <span className="text-slate-500">Broker: </span>
+                {deployment?.broker ?? "—"}
+              </p>
+              <p className="text-slate-300">
+                <span className="text-slate-500">Database: </span>
+                {deployment?.database ?? "—"}
+              </p>
+              <p className="text-slate-300">
+                <span className="text-slate-500">Queued: </span>
+                {deployment?.queue_depth ?? "—"}
+              </p>
+              <p className="text-[11px] text-slate-500 sm:col-span-2 lg:col-span-4">
+                {deployment?.disclaimer ?? "Deployment telemetry unavailable."}
+              </p>
             </div>
           </div>
         </div>
