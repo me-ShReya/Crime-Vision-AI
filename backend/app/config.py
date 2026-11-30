@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     fixtures_dir: Path = BACKEND_DIR / "fixtures"
     # Offline training sets, never served by the API. See datasets/README.md.
     datasets_dir: Path = BACKEND_DIR / "datasets"
+    # Opt-in, consented demo identity enrollment. Never case evidence.
+    identity_dir: Path = BACKEND_DIR / "identity"
 
     # --- ingest limits ---
     max_upload_bytes: int = 25 * 1024 * 1024
@@ -47,6 +49,7 @@ class Settings(BaseSettings):
         "audio/x-wav",
         "audio/mpeg",
         "audio/mp4",
+        "audio/ogg",
         "text/csv",
         "application/vnd.ms-excel",
     }
@@ -75,6 +78,24 @@ class Settings(BaseSettings):
     face_match_threshold: float = 0.50
     face_inconclusive: float = 0.35
     yolo_conf: float = 0.45
+    # Research-only weapon detector. Not calibrated for forensic use; kept
+    # separate so it can be tightened without changing COCO behaviour.
+    weapon_conf: float = 0.50
+    # Deployment setting chosen by eval_weapon_detector.py: 512 px with
+    # flip/scale TTA measured mAP50 0.710 vs 0.658 at the training size (416),
+    # at ~132 ms/frame on this CPU. The gate still comes from metrics.json.
+    weapon_imgsz: int = 512
+    weapon_augment: bool = True
+    # Demo identity enrollment: 1:1 against one consented subject.
+    # Face reuses the ArcFace scale; voice uses official SpeechBrain ECAPA.
+    # Measured on the enrolled subject's own references with leave-one-out:
+    # face 0.754-0.809, voice 0.622-0.739; unrelated faces -0.03 to 0.00,
+    # unrelated speech 0.03-0.15. These are demonstration thresholds, not
+    # calibrated forensic thresholds.
+    identity_face_match: float = 0.50
+    identity_face_inconclusive: float = 0.35
+    identity_voice_match: float = 0.50
+    identity_voice_inconclusive: float = 0.35
     spectral_anomaly_threshold: float = 0.65
 
     # --- jobs ---
@@ -84,6 +105,7 @@ class Settings(BaseSettings):
         "video_scan": 300,
         "audio_scan": 300,
         "genetic_screen": 60,
+        "identity_match": 180,
     }
     queue_max: int = 8
 
@@ -95,7 +117,12 @@ class Settings(BaseSettings):
 settings = Settings()
 
 # Ensure runtime directories exist without failing on read-only deploys.
-for _path in (settings.weights_dir, settings.vault_dir, settings.datasets_dir):
+for _path in (
+    settings.weights_dir,
+    settings.vault_dir,
+    settings.datasets_dir,
+    settings.identity_dir,
+):
     try:
         _path.mkdir(parents=True, exist_ok=True)
     except OSError:

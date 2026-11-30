@@ -39,7 +39,10 @@ INVENTORY = [
         "module": "video_scan",
         "name": "yolov8n-coco",
         "provenance": "pretrained",
-        "notes": "12 sampled frames; COCO classes only, no firearms class.",
+        "notes": (
+            "12 sampled frames; COCO scissors/baseball bat. Run alongside the "
+            "weapon detector when its checkpoint passes the gate."
+        ),
     },
     {
         "module": "audio_scan",
@@ -52,6 +55,16 @@ INVENTORY = [
         "name": "hirisplex-s-additive-heuristic",
         "provenance": "heuristic",
         "notes": "Published effect directions, hand-set weights, not the published coefficients.",
+    },
+    {
+        "module": "identity_match",
+        "name": "arcface-r50+ecapa-tdnn-1v1",
+        "provenance": "enrolled:1v1-demo-consented",
+        "notes": (
+            "Opt-in 1:1 verification against one consented enrollment. No "
+            "gallery, no 1:N search. Profile is self-declared demo data, not "
+            "an official criminal record."
+        ),
     },
 ]
 
@@ -108,6 +121,28 @@ def health(db: Session = Depends(get_db)) -> HealthOut:
 @router.get("/system/models", response_model=list[ModelOut])
 def models(_user: User = Depends(get_current_user)) -> list[ModelOut]:
     measured = _measured_latency()
+    items = list(INVENTORY)
+    weapon_dir = Path(settings.weights_dir) / "finetuned" / "weapons_v1"
+    gate = False
+    metrics = weapon_dir / "metrics.json"
+    if metrics.exists():
+        try:
+            gate = bool(json.loads(metrics.read_text(encoding="utf-8")).get("gate", {}).get("passed"))
+        except (OSError, ValueError):
+            gate = False
+    if gate and (weapon_dir / "weights" / "best.pt").exists():
+        items.append(
+            {
+                "module": "video_scan",
+                "name": "yolov8n-weapons-v1",
+                "provenance": "trained:weapons_v1-research-only-unverified",
+                "notes": (
+                    "CPU-trained 9-class weapon detector. Research-only: "
+                    "unverified licence/consent, not forensically validated. "
+                    "Outputs are decision support, never intent assessment."
+                ),
+            }
+        )
     return [
         ModelOut(
             module=item["module"],
@@ -117,7 +152,7 @@ def models(_user: User = Depends(get_current_user)) -> list[ModelOut]:
             latency_ms=measured.get(item["module"]),
             notes=item["notes"],
         )
-        for item in INVENTORY
+        for item in items
     ]
 
 
@@ -130,6 +165,8 @@ def weights(_user: User = Depends(get_current_user)) -> dict:
         "yolov8n": root / "yolov8n.pt",
         "whisper_base": root / "whisper",
         "deepfake_vit": root / "hf",
+        "weapons_v1": root / "finetuned" / "weapons_v1",
+        "ecapa_speaker": root / "speaker" / "speechbrain_ecapa",
     }
     return {
         name: {

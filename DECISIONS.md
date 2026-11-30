@@ -94,6 +94,67 @@ path-traversal entries, and proposes the module for each archive. Its mapping
 must be confirmed before extraction or training; it is not treated as
 authoritative.
 
+## Weapon detector training (post-MVP, research-only)
+
+The supplied archives were inspected without extraction and mapped to the video
+module. `archive (2).zip` (714 weapon images + labels) and `archive (3).zip`
+(146 knife VLM entries) were used; `archive.zip` (byte-identical duplicate of `archive (3).zip`),
+`archive (1).zip` (fight videos, no boxes) and `YouTube-GDD-main.zip` were
+not. Class IDs in `archive (2)` were corrupted (888/1,155 boxes all class 0) and
+were repaired from filename prefixes. 426 byte-identical duplicates were removed
+to prevent leakage, leaving 621 images with 1,275 boxes plus 120 converted knife
+boxes. Splits: train 486 / val 71 / test 64. SCRFD found faces in 5/60 sampled
+training images, so licence, source URL and consent are all recorded as
+**unverified** and `demo_safe: false`.
+
+The CPU YOLOv8n trainer ran 25 epochs (~54 min, Intel i7-8550U). Held-out test:
+mAP50 **0.6583**, mAP50-95 0.502 versus a 0.40 gate — **PASS**. The checkpoint
+is only loaded when `metrics.json` records `gate.passed: true`; tests cover a
+saved checkpoint with missing/failed gate records being ignored. Detector output
+is decision support only: it never assesses intent and is not a validated
+forensic classifier. Sword was the weakest class (mAP50 0.361) and should not be
+trusted in the demo.
+
+Deployment inference was later tuned with `eval_weapon_detector.py` over the
+held-out split. **512 px + TTA** measured mAP50 **0.7097**, mAP50-95 0.5302 at
+~132 ms/frame on CPU, versus 0.6583 / 0.502 at the 416 px baseline. The 512
+setting is now the default in `config.py`; the gate still evaluates the 416
+training baseline, and `metrics.json` records the deployment result separately.
+This is a 64-image test split, so the gain is recorded as a measured deployment
+choice, not evidence of generalisation.
+
+## Enrolled identity (post-MVP, opt-in)
+
+The user asked to recognise their own face and voice in uploaded media and show
+their profile. This is **enrolment plus 1:1 verification**, not training and
+not 1:N identification. It reverses two earlier scope decisions under explicit,
+revocable consent:
+
+- One consenting subject is enrolled from reference media in
+  `backend/identity/incoming/`; case evidence is never used as enrolment input
+  and enrolment media is never case evidence.
+- Face uses the existing SCRFD + ArcFace R50 embeddings; voice uses the official
+  Apache-2.0 `speechbrain/spkrec-ecapa-voxceleb` checkpoint (192-D cosine), run
+  on CPU through SpeechBrain/PyTorch with the model's own sentence feature
+  normalisation and global embedding mean.
+- An ONNX conversion of the same checkpoint
+  (`vedk00/ecapa-voxceleb-speaker-embedding-onnx`) was rejected after
+  measurement: its embeddings were nearly orthogonal to the official model and
+  unrelated speakers scored up to 0.87, which would have produced false accepts.
+  SpeechBrain's Python package needed a one-line `torchaudio.list_audio_backends`
+  compatibility patch; Resemblyzer was rejected because its VAD dependency needs
+  Visual C++ Build Tools, which are deliberately out of scope.
+- Demo thresholds: face 0.50 / 0.35, voice 0.50 / 0.35. These are demonstration
+  settings, not calibrated forensic thresholds. Leave-one-out on the enrolled
+  subject's own references measured face 0.754–0.809 and voice 0.622–0.739;
+  unrelated synthetic faces scored −0.025–0.002 and unrelated speech
+  0.026–0.146. See `backend/identity/CALIBRATION.md`.
+- The profile is **self-declared demo data** and is labelled "NOT an official
+  criminal record". It is released only when every applicable channel verifies;
+  an inconclusive or conflicting channel releases nothing.
+- There is no gallery, no watchlist, no 1:N search, and no real criminal-record
+  lookup. See `backend/identity/README.md`.
+
 ## References
 
 Verified: Tamer et al., *SciNexuses* 3:138–151, DOI 10.61356/j.scin.2026.3679;

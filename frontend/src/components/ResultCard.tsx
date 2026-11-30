@@ -10,6 +10,12 @@ import ReviewControls from "./ReviewControls";
 
 function toneFor(label: string | null): string {
   if (!label) return "border-white/15 bg-white/5 text-slate-300";
+  if (/IDENTITY_NOT_VERIFIED|IDENTITY_INCONCLUSIVE/.test(label)) {
+    return "border-danger/50 bg-danger/10 text-red-300";
+  }
+  if (/IDENTITY_VERIFIED/.test(label)) {
+    return "border-ok/40 bg-ok/10 text-emerald-300";
+  }
   if (/SYNTHETIC|ANOMALY|OBJECT_OF_INTEREST|INCONCLUSIVE|INSUFFICIENT/.test(label)) {
     return "border-danger/50 bg-danger/10 text-red-300";
   }
@@ -122,6 +128,54 @@ function OutputDetails({ result }: { result: Result }) {
           </p>
           <p>Similarity is not identity.</p>
         </div>
+      </div>
+    );
+  }
+
+  if (result.module_name === "identity_match") {
+    const analyses = output.analyses ?? {};
+    const profile = output.profile;
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(analyses).map(([channel, analysis]) => (
+            <span
+              key={channel}
+              className="chip border-white/10 bg-white/5 text-slate-300"
+            >
+              {channel}
+              <span className="font-mono text-slate-200">
+                {typeof analysis.score === "number"
+                  ? analysis.score.toFixed(3)
+                  : "n/a"}
+              </span>
+              <span className="text-slate-500">{analysis.status ?? "—"}</span>
+            </span>
+          ))}
+        </div>
+        {profile ? (
+          <div className="rounded-md border border-amber-400/30 bg-amber-400/5 px-3 py-2">
+            <p className="label">Enrolled demo profile</p>
+            <p className="text-sm text-slate-100">{profile.display_name}</p>
+            {Object.entries(profile.details ?? {}).length ? (
+              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11.5px] text-slate-400">
+                {Object.entries(profile.details ?? {}).map(([key, value]) => (
+                  <div key={key} className="contents">
+                    <dt className="text-slate-500">{key}</dt>
+                    <dd>{String(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            <p className="mt-1 text-[10.5px] text-amber-300/80">
+              {profile.disclaimer}
+            </p>
+          </div>
+        ) : (
+          <p className="text-[11.5px] text-slate-500">
+            Identity not verified — no profile released.
+          </p>
+        )}
       </div>
     );
   }

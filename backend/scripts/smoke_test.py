@@ -46,6 +46,11 @@ CASES = [
     ("video_scan", MEDIA / "lobby.mp4", None, "video/mp4", "VIDEO"),
     ("audio_scan", MEDIA / "interview.wav", None, "audio/x-wav", "AUDIO"),
     ("genetic_screen", DNA / "profile_light.csv", None, "text/csv", "DNA"),
+    # Identity runs against the optional enrollment. With no enrollment it
+    # returns IDENTITY_INCONCLUSIVE; with one, fixtures are unrelated people,
+    # so the expected label is IDENTITY_NOT_VERIFIED. Either is a valid run.
+    ("identity_match", MEDIA / "gan_face.jpg", None, "image/jpeg", "IMAGE"),
+    ("identity_match", MEDIA / "interview.wav", None, "audio/x-wav", "AUDIO"),
 ]
 
 
@@ -108,7 +113,7 @@ def main() -> int:
         print("Crime Vision AI — module smoke test (CPU, real inference)")
         print("=" * 62)
         for index, (name, source, pair, mime, modality) in enumerate(CASES):
-            print(f"[{index + 1}/5] {name:<16} {source.name}", flush=True)
+            print(f"[{index + 1}/{len(CASES)}] {name:<16} {source.name}", flush=True)
             result, row = run_one(name, source, pair, mime, modality, root, index)
             results.append(row)
             evidence.append(
@@ -126,7 +131,7 @@ def main() -> int:
                 flush=True,
             )
 
-        print("[6/6] report_pdf", flush=True)
+        print(f"[{len(CASES) + 1}/{len(CASES) + 1}] report_pdf", flush=True)
         pdf = root / "smoke-dossier.pdf"
         summary = build_report(
             case={
@@ -150,7 +155,7 @@ def main() -> int:
 
     seconds = time.perf_counter() - started
     print("=" * 62)
-    print(f"PASS — 5 modules + PDF in {seconds:.1f}s")
+    print(f"PASS — {len(CASES)} module runs + PDF in {seconds:.1f}s")
     return 0
 
 

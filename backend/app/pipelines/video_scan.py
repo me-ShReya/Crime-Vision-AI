@@ -6,6 +6,7 @@ detected, not a claim about what happened.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -19,11 +20,26 @@ from .context import PipelineContext
 MODEL_NAME = "yolov8n-coco"
 PROVENANCE = "pretrained:ultralytics/yolov8n@8.4"
 
+# Second detector: a CPU-trained weapon model. It is research-only, built from
+# web-scraped images with unverified consent, and must never be described as a
+# validated forensic classifier.
+WEAPON_MODEL_NAME = "yolov8n-weapons-v1"
+WEAPON_PROVENANCE = "trained:weapons_v1-research-only-unverified"
+WEAPON_CHECKPOINT = settings.weights_dir / "finetuned" / "weapons_v1" / "weights" / "best.pt"
+WEAPON_METRICS = settings.weights_dir / "finetuned" / "weapons_v1" / "metrics.json"
+WEAPON_CLASSES = {
+    "automatic rifle", "bazooka", "grenade launcher", "handgun", "knife",
+    "shotgun", "smg", "sniper", "sword",
+}
+
 LIMITATIONS = [
     "Sampled frames only; no tracking, no continuity, no temporal reasoning.",
-    "COCO classes do not include firearms, so a weapon may be missed entirely.",
-    "Not a weapon classifier: a detected 'scissors' or 'baseball bat' is an "
-    "object class, not an assessment of intent.",
+    "Two independent detectors are run: COCO objects and a research-only "
+    "weapon model. Their labels are not reconciled and may overlap.",
+    "The weapon model was trained on web-scraped images with unverified "
+    "consent and licence; it is a prototype, not a validated forensic tool.",
+    "Object detection is not intent assessment: a detected object says "
+    "nothing about who held it, why, or whether a crime occurred.",
 ]
 
 # COCO classes that warrant an OBJECT_OF_INTEREST label. Deliberately short and
@@ -31,6 +47,7 @@ LIMITATIONS = [
 INTEREST_CLASSES = {"scissors", "baseball bat"}
 
 _model = None
+_weapon_model = None
 
 
 def _yolo():
@@ -40,6 +57,48 @@ def _yolo():
 
         _model = YOLO(str(Path(settings.weights_dir) / settings.yolo_weights))
     return _model
+
+
+def _weapon_gate_passed() -> bool:
+    """A saved checkpoint alone is not authority to deploy it."""
+    if not WEAPON_CHECKPOINT.exists() or not WEAPON_METRICS.exists():
+        return False
+    try:
+        report = json.loads(WEAPON_METRICS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool(report.get("gate", {}).get("passed"))
+
+
+def _weapon_yolo():
+    """Return the trained weapon detector, or None if no checkpoint passed the gate."""
+    global _weapon_model
+    if not _weapon_gate_passed():
+        return None
+    if _weapon_model is None:
+        from ultralytics import YOLO
+
+        _weapon_model = YOLO(str(WEAPON_CHECKPOINT))
+    return _weapon_model
+
+
+def _detect(model, frame: np.ndarray, imgsz: int, conf: float, source: str, augment: bool = False):
+    predictions = model.predict(
+        frame, imgsz=imgsz, conf=conf, augment=augment, verbose=False
+    )
+    boxes = predictions[0].boxes
+    names = predictions[0].names
+    return [
+        {
+            "cls": names[int(cls)],
+            "conf": round(float(score), 3),
+            "bbox": [round(float(v), 1) for v in xyxy],
+            "source": source,
+        }
+        for cls, score, xyxy in zip(
+            boxes.cls.tolist(), boxes.conf.tolist(), boxes.xyxy.tolist()
+        )
+    ]
 
 
 def _probe(path: Path) -> tuple[float, float, int]:
@@ -81,7 +140,11 @@ def _annotate(frame: np.ndarray, detections: list[dict]) -> np.ndarray:
     canvas = frame.copy()
     for det in detections:
         x1, y1, x2, y2 = (int(v) for v in det["bbox"])
-        colour = (0, 0, 255) if det["cls"] in INTEREST_CLASSES else (0, 200, 0)
+        interest = (
+            det["cls"] in INTEREST_CLASSES
+            or det["cls"].lower() in WEAPON_CLASSES
+        )
+        colour = (0, 0, 255) if interest else (0, 200, 0)
         cv2.rectangle(canvas, (x1, y1), (x2, y2), colour, 2)
         caption = f"{det['cls']} {det['conf']:.2f}"
         cv2.putText(
@@ -92,12 +155,18 @@ def _annotate(frame: np.ndarray, detections: list[dict]) -> np.ndarray:
 
 
 def run(ctx: PipelineContext) -> ModuleResult:
+    weapon_model = _weapon_yolo()
+    active_models = [MODEL_NAME] + ([WEAPON_MODEL_NAME] if weapon_model else [])
+    # Lead with the most cautionary provenance so the UI chip cannot imply the
+    # combined result is an unmodified published checkpoint.
+    active_provenance = ([WEAPON_PROVENANCE] if weapon_model else []) + [PROVENANCE]
+
     result = ModuleResult(
         module="video_scan",
         label="",
         confidence=None,
-        model_name=MODEL_NAME,
-        provenance=PROVENANCE,
+        model_name=" + ".join(active_models),
+        provenance="; ".join(active_provenance),
         limitations=list(LIMITATIONS),
     )
 
@@ -115,26 +184,32 @@ def run(ctx: PipelineContext) -> ModuleResult:
         best: list[tuple[float, np.ndarray]] = []
 
         for timestamp, frame in sampled:
-            predictions = model.predict(
-                frame, imgsz=640, conf=settings.yolo_conf, verbose=False
-            )
-            boxes = predictions[0].boxes
-            names = predictions[0].names
-            detections = [
-                {
-                    "cls": names[int(cls)],
-                    "conf": round(float(conf), 3),
-                    "bbox": [round(float(v), 1) for v in xyxy],
-                }
-                for cls, conf, xyxy in zip(
-                    boxes.cls.tolist(), boxes.conf.tolist(), boxes.xyxy.tolist()
+            detections = _detect(model, frame, 640, settings.yolo_conf, "coco")
+            if weapon_model is not None:
+                detections.extend(
+                    _detect(
+                        weapon_model,
+                        frame,
+                        settings.weapon_imgsz,
+                        settings.weapon_conf,
+                        "weapons-v1",
+                        augment=settings.weapon_augment,
+                    )
                 )
-            ]
 
             for det in detections:
                 counts[det["cls"]] += 1
                 confidences.append(det["conf"])
-                if det["cls"] in INTEREST_CLASSES and det["conf"] >= settings.yolo_conf:
+                is_interest = (
+                    det["cls"] in INTEREST_CLASSES
+                    or det["cls"].lower() in WEAPON_CLASSES
+                )
+                threshold = (
+                    settings.weapon_conf
+                    if det["source"] == "weapons-v1"
+                    else settings.yolo_conf
+                )
+                if is_interest and det["conf"] >= threshold:
                     flagged.append({"t": timestamp, **det})
 
             timeline.append({"t": timestamp, "objects": detections})
@@ -166,11 +241,18 @@ def run(ctx: PipelineContext) -> ModuleResult:
             "classes": dict(counts.most_common()),
             "timeline": timeline,
             "flagged_frames": flagged,
-            "interest_classes": sorted(INTEREST_CLASSES),
+            "interest_classes": sorted(INTEREST_CLASSES | WEAPON_CLASSES),
+            "weapon_detector_active": weapon_model is not None,
+            "detectors": active_models,
         }
         if not counts:
             result.warnings = [
-                "No COCO object passed the confidence threshold in the sampled frames."
+                "No object passed the confidence threshold in the sampled frames."
+            ]
+        elif weapon_model is None:
+            result.warnings = [
+                "Trained weapon detector checkpoint is not active; only COCO "
+                "objects were detected."
             ]
         elif duration > settings.video_max_seconds:
             result.warnings = [

@@ -45,6 +45,7 @@ DISCLAIMER = (
 MODULE_TITLES = {
     "image_verify": "Image verification",
     "face_match": "Facial comparison (1:1)",
+    "identity_match": "Enrolled identity verification (1:1, demo)",
     "video_scan": "Surveillance video scan",
     "audio_scan": "Audio transcription and screening",
     "genetic_screen": "Genetic pigmentation screen",

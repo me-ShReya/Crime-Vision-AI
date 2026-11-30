@@ -39,6 +39,18 @@ def test_wav_is_recognised() -> None:
     assert storage.resolve_mime(wav, "audio/wav") == "audio/x-wav"
 
 
+def test_ogg_opus_is_recognised() -> None:
+    """WhatsApp push-to-talk clips are Ogg/Opus and must be accepted as audio."""
+    head = b"OggS" + b"\x00" * 24 + b"OpusHead" + b"\x00" * 32
+    assert storage.resolve_mime(head, "audio/ogg") == "audio/ogg"
+    assert storage.modality_for("audio/ogg") == "AUDIO"
+
+
+def test_ogg_without_codec_id_is_rejected() -> None:
+    """An arbitrary Ogg container is not silently accepted as speech evidence."""
+    assert storage.resolve_mime(b"OggS" + b"\x00" * 60, "audio/ogg") is None
+
+
 @pytest.mark.parametrize(
     "name",
     ["../escape.png", "sub/dir.png", ".hidden.png", "", "a" * 200],

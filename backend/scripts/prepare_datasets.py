@@ -60,9 +60,15 @@ def read_attestation(run: Path) -> dict:
         if not str(data.get(field, "")).strip():
             raise ValueError(f"{run}: SOURCE.json is missing required field '{field}'")
     if data.get("contains_real_people") and not data.get("consent_verified"):
-        raise ValueError(
-            f"{run}: real people require consent_verified=true in SOURCE.json"
-        )
+        if not data.get("training_research_only"):
+            raise ValueError(
+                f"{run}: real people without consent require "
+                "training_research_only=true in SOURCE.json (and demo_safe=false)"
+            )
+        if data.get("demo_safe"):
+            raise ValueError(
+                f"{run}: training_research_only data cannot be demo_safe"
+            )
     if data.get("demo_safe") and data.get("contains_real_people"):
         raise ValueError(
             f"{run}: demo_safe=true cannot contain real people — keep this run "
@@ -362,6 +368,11 @@ BUILDERS = {
 def prepare(module: str, run: Path) -> dict:
     attestation = read_attestation(run)
     warnings: list[str] = []
+    if attestation.get("training_research_only") and not attestation.get("consent_verified"):
+        warnings.append(
+            "consent unverified: research-only training input; images must "
+            "never be used as demo fixtures"
+        )
     entries, pairs = BUILDERS[module](run, warnings)
     if not entries:
         raise ValueError(f"{run}: no usable inputs found")

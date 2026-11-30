@@ -80,7 +80,11 @@ export default function CaseWorkspace() {
 
   const pick = (item: Evidence) => {
     setSelected(item.id);
-    setModules(MODULES_BY_MODALITY[item.modality].filter((m) => m !== "face_match"));
+    setModules(
+      MODULES_BY_MODALITY[item.modality].filter(
+        (m) => m !== "face_match" && m !== "identity_match",
+      ),
+    );
     setPairId(null);
   };
 

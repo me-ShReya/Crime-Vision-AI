@@ -19,6 +19,29 @@ backend/evidence_vault/
 *.db-shm
 *.sqlite3
 
+# Real biometric data: never commit consenting participants' faces or voices.
+# Ignore the whole incoming/enrolled trees; template files are tracked instead.
+backend/identity/incoming/**
+!backend/identity/incoming/README.md
+backend/identity/enrolled/**
+# Scratch artifacts from calibration/verification runs.
+backend/identity/_*/
+
+# Training data, checkpoints and runs (large, partly unverified-provenance)
+backend/datasets/incoming/*
+!backend/datasets/incoming/SOURCE_TEMPLATE.json
+backend/datasets/video_scan/
+runs/
+*.zip
+*.tar
+*.pt
+*.onnx
+*.npy
+
+# Scratch output
+cmd_history.txt
+inspection.json
+
 # Build artifacts
 build/
 dist/

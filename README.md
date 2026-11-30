@@ -62,20 +62,39 @@ No GPU is used or claimed. The classifier is
   from `originals/`.
 - The audit trail is append-only at the database trigger level.
 - PDF dossiers are **hash-stamped**, not digitally signed.
-- No demo image contains a real person's face. Both face fixtures are visually
-  verified StyleGAN portraits; speech is SAPI-synthesised; DNA is fabricated.
+- No **case evidence** fixture contains a real person's face. Both face
+  fixtures are visually verified StyleGAN portraits; speech is SAPI-synthesised;
+  DNA is fabricated. The only real biometric data in the project is the opt-in
+  enrollment under `backend/identity/`, which is never case evidence.
 
 ## Scope
 
-Implemented: JWT/role auth, case/evidence custody, five analysis modules,
+Implemented: JWT/role auth, case/evidence custody, five core analysis modules,
 job queue with restart recovery, human review controls, audit table, and a
-ReportLab dossier.
+ReportLab dossier. The opt-in demo identity module adds a sixth module when an
+enrollment exists.
 
-Deliberately absent from the MVP: GPU inference, cloud APIs, model training,
-1:N face search, firearms/weapon classification, Docker, and replay-mode fake
-results. An offline dataset drop zone and validator now exist at
-`backend/datasets/` — see that folder's README — but no trainer is wired into
-the running application yet.
+Deliberately absent from the MVP: GPU inference, cloud APIs, 1:N face search,
+Docker, and replay-mode fake results. An offline dataset drop zone and
+validator exist at `backend/datasets/` — see that folder's README.
+
+A **research-only CPU trainer** was later added for the video module. It runs
+alongside the unchanged COCO detector and must pass a held-out gate before its
+checkpoint becomes active. On 64 held-out images the 416 px training baseline
+measured **mAP50 0.6583** (mAP50-95 0.502) against a 0.40 minimum. Deployment
+uses 512 px with test-time augmentation, which measured **mAP50 0.7097**
+(mAP50-95 0.5302) on the same split at ~132 ms/frame on CPU. Its training images
+have unverified licence and consent, so they are never used as demo fixtures
+and the resulting detections are labelled
+`trained:...research-only-unverified`, not validated.
+The other four core modules remain inference-only from pretrained checkpoints
+or heuristics.
+
+An **opt-in enrolled identity** flow was also added for a consenting demo
+participant: face and voice are compared 1:1 against one set of reference
+embeddings, and a clearly-labelled self-declared profile is released only when
+verification succeeds. There is no gallery or 1:N search. See
+`backend/identity/README.md`.
 
 See `BLUEPRINT.md` for the authoritative specification and
 `Crime-Vision-AI-Blueprint-v2.0.pdf` for the print-ready edition.

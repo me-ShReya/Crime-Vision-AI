@@ -27,6 +27,7 @@ EXT_BY_MIME: dict[str, str] = {
     "audio/x-wav": ".wav",
     "audio/mpeg": ".mp3",
     "audio/mp4": ".m4a",
+    "audio/ogg": ".ogg",
     "text/csv": ".csv",
     "application/vnd.ms-excel": ".csv",
 }
@@ -41,6 +42,7 @@ FAMILY: dict[str, str] = {
     "audio/x-wav": "audio",
     "audio/mpeg": "audio",
     "audio/mp4": "audio",
+    "audio/ogg": "audio",
     "text/csv": "text",
     "application/vnd.ms-excel": "text",
 }
@@ -69,6 +71,10 @@ def _detect_mime(head: bytes) -> str | None:
         return "video/quicktime" if brand == b"qt  " else "video/mp4"
     if head.startswith(b"ID3") or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
         return "audio/mpeg"
+    # WhatsApp push-to-talk arrives as Ogg/Opus. Verify the codec identifier so
+    # an unrelated Ogg container is not silently accepted as audio evidence.
+    if head.startswith(b"OggS") and (b"OpusHead" in head[:64] or b"\x01vorbis" in head[:64]):
+        return "audio/ogg"
     return None
 
 

@@ -55,6 +55,12 @@ v1 is a sound platform design built on an assumption this project cannot satisfy
 | 4 | Audio forensics | Speech transcription with timestamps + spectral anomaly screen | "Transcription and signal-anomaly screening" |
 | 5 | Genetic screening | 41-locus HIrisPlex-S pigmentation probabilities from allele CSV | "Illustrative reimplementation — synthetic input only" |
 
+**Post-MVP addition — `identity_match`:** an opt-in, consented demo flow that
+compares uploaded face or voice against **one** enrolled participant by 1:1
+cosine similarity and releases a self-declared demo profile only when every
+applicable channel verifies. It is not a sixth forensic modality, not a
+gallery, and not a real record lookup. See `backend/identity/README.md`.
+
 ### 1.2 Definition of done
 
 The MVP is complete when **all** of the following are true:
@@ -72,7 +78,12 @@ The MVP is complete when **all** of the following are true:
 
 ### 1.3 Explicit non-goals (protect the schedule)
 
-1:N face gallery · FAISS · face restoration / super-resolution · video streaming or tracking · BLIP captioning · Three.js reconstruction · LLM chat assistant · Leaflet map · Docker · cloud deployment · real genetic data · multi-tenant isolation · model training of any kind.
+1:N face gallery · FAISS · face restoration / super-resolution · video streaming or tracking · BLIP captioning · Three.js reconstruction · LLM chat assistant · Leaflet map · Docker · cloud deployment · real genetic data · multi-tenant isolation · real criminal-record lookup.
+
+Two post-MVP exceptions were added deliberately, both offline and both
+labelled as prototypes: a CPU-trained research-only weapon detector for the
+video module, and a consented 1:1 enrolled-identity demo. Neither changes the
+original five-module contract.
 
 ---
 
@@ -481,7 +492,12 @@ This removes MTCNN, removes a second model download, and guarantees that `image_
 
 **Input:** VIDEO. Hard caps: first **60 seconds**, **12 frames** (uniform sampling, with scene-change preference if cheap).
 
-**Steps:** decode → sample → YOLOv8n ONNX (640) → per-frame detections → aggregate.
+**Steps:** decode → sample → two detectors on every frame → per-frame detections
+with a `source` tag → aggregate. Detector 1 is the unchanged COCO YOLOv8n
+(`scissors`, `baseball bat`). Detector 2 is a research-only 9-class weapon YOLOv8n
+trained on CPU for this project; it is loaded **only** if its held-out gate record
+says `passed: true`. ReportLab provenance leads with the cautionary
+`trained:weapons_v1-research-only-unverified` string whenever both run.
 
 **Output:**
 ```json
@@ -492,9 +508,30 @@ This removes MTCNN, removes a second model download, and guarantees that `image_
    "flagged_frames":[{"t":22.4,"cls":"scissors","conf":0.58}]}}
 ```
 
-**Label rule:** a `scissors` or `baseball bat` detection above 0.45 → `OBJECT_OF_INTEREST` (COCO has no `knife` and no firearm class). Otherwise `OBJECTS_DETECTED` or `NO_DETECTIONS`.
+**Label rule:** a COCO `scissors` / `baseball bat` above 0.45, or any research-only
+weapon detection above 0.50, → `OBJECT_OF_INTEREST`. Otherwise `OBJECTS_DETECTED`
+or `NO_DETECTIONS`.
 
-**Limitations:** "Sampled frames only; no tracking, no continuity. COCO classes do not include knives or firearms. Not a weapon classifier."
+**Measured gate (held-out 64 images, 108 instances):** mAP50 **0.6583**,
+mAP50-95 0.502, gate minimum 0.40 — **PASS**. Per-class mAP50: Handgun 0.981,
+Shotgun 0.859, SMG 0.765, Knife 0.711, Sniper 0.705, Bazooka 0.563,
+Automatic Rifle 0.511, Grenade Launcher 0.470, Sword 0.361. Dataset: 621 unique
+images (train 486 / val 71 / test 64), 1,275 original boxes plus 120 converted
+knife VLM boxes. Source licence and consent are **unverified**; the images are
+research-only and are never demo fixtures.
+
+**Deployment setting (measured 2026-11-30):** inference runs at 512 px with
+test-time augmentation, not the 416 px training baseline. On the same held-out
+split this measured mAP50 **0.7097** and mAP50-95 0.5302 at ~132 ms/frame on
+CPU. The gate remains the 416 baseline result recorded in `metrics.json`; the
+`deployment` block records the higher-accuracy setting `video_scan` actually
+uses. The improvement is a single 64-image split, so it is not a claim of
+generalisation.
+
+**Limitations:** "Sampled frames only; no tracking, no continuity. The weapon
+detector is a research-only prototype trained on web images with unverified
+licence and consent. It is not a validated forensic classifier, detects no
+intent, and must not be treated as evidence of possession or use."
 
 Artifacts: 3 annotated keyframe JPEGs for the UI.
 
@@ -552,6 +589,45 @@ Artifacts: 3 annotated keyframe JPEGs for the UI.
 Either way the disclaimer is mandatory and the provenance is machine-readable. **Do not claim a trained GradientBoosting model** — there is no public genotype→phenotype dataset for these 41 loci, and the claim is trivially falsifiable by anyone who knows the literature.
 
 **Input policy:** synthetic or published example genotypes only. The upload screen for this modality must state that real genetic data must not be submitted. FDP is legally restricted in multiple jurisdictions.
+
+### 8.6 `identity_match` — opt-in 1:1 demo enrollment (post-MVP)
+
+**Input:** IMAGE / VIDEO / AUDIO. Available only when a consenting participant
+has enrolled reference media under `backend/identity/incoming/`.
+
+**Enrollment:** `backend/scripts/enroll_identity.py` requires `CONSENT.json`,
+`profile.json`, at least three face references (images or sampled video frames,
+each containing exactly one face) and at least two voice references (audio or
+video with speech). It writes averaged 512-D ArcFace and 192-D ECAPA-TDNN
+embeddings plus hashed provenance into `backend/identity/enrolled/`. Enrollment
+is refused when references look like more than one person.
+
+**Steps:** face → SCRFD + ArcFace cosine; voice → official SpeechBrain
+ECAPA-TDNN (PyTorch, CPU) cosine. Channels are independent and reported
+separately. The profile is released only when every applicable channel reaches
+its match threshold; any `INCONCLUSIVE` or `NO_MATCH` withholds it.
+
+**Output:**
+```json
+{"label":"IDENTITY_VERIFIED","confidence":0.92,
+ "outputs":{"profile_released":true,
+   "profile":{"display_name":"...","details":{},
+              "disclaimer":"DEMO PROFILE — NOT an official criminal record"},
+   "analyses":{"face":{"status":"MATCH","score":0.94},
+               "voice":{"status":"NOT_APPLICABLE","score":null}}}}
+```
+
+**Thresholds:** face 0.50 / 0.35, voice 0.50 / 0.35. Demonstration settings,
+not calibrated forensic thresholds. Leave-one-out on the enrolled subject's own
+references measured face 0.754–0.809 and voice 0.622–0.739; unrelated synthetic
+faces scored −0.025–0.002 and unrelated speech 0.026–0.146. An earlier ONNX
+ECAPA conversion was rejected after it produced false accepts (unrelated
+speakers up to 0.87). See `backend/identity/CALIBRATION.md`.
+
+**Limitations:** one-to-one against a single enrollment only; no gallery, no
+watchlist, no 1:N search; profile is self-declared demo data, not an official
+record; similarity is not proof of identity. Revocation is deletion of the
+`enrolled/` directory and reference media.
 
 ---
 
@@ -918,7 +994,7 @@ crime-vision-ai/
 1. **Every result is a lead.** The phrase "decision support, not identification" appears in the UI, the PDF, and the README.
 2. **Originals are immutable.** Derived artifacts never overwrite sources, and the verify endpoint proves it.
 3. **Provenance is explicit.** No result is shown without a machine-readable model source.
-4. **No real biometric or genetic data.** Demo media uses synthetic or licensed faces; the DNA module accepts synthetic genotypes only and says so on the upload screen.
+4. **No real biometric or genetic data in case evidence.** Demo media uses synthetic or licensed faces; the DNA module accepts synthetic genotypes only and says so on the upload screen. The one exception is an explicitly consented, revocable self-enrollment for the separate `identity_match` demo — stored outside the evidence vault, never used as case evidence, never searchable as a gallery.
 5. **Genetic phenotyping is legally restricted** in multiple jurisdictions. The module is labelled illustrative and is not presented as forensic capability.
 6. **No cloud calls at runtime.** The offline claim is literally true in v2 — this is an improvement over v1, which recommended Groq and Cloudflare Tunnel.
 7. **Thresholds are disclosed.** Face-match cutoffs ship with their calibration date and sample size.
@@ -929,7 +1005,7 @@ crime-vision-ai/
 
 | Phase | Work | Prerequisite |
 |---|---|---|
-| 2 (Days 4–7) | 1:N gallery: `persons`, `face_embeddings`, NumPy brute-force cosine (FAISS only above ~50k) | Stable 1:1 |
+| 2 (Days 4–7) | 1:N gallery: `persons`, `face_embeddings`, NumPy brute-force cosine (FAISS only above ~50k). Not built: the enrolled-identity demo is deliberately 1:1 only. | Stable 1:1 |
 | 2 | Audio deepfake classifier (CNN-BiLSTM on mel-spectrograms) | Labelled dataset + GPU |
 | 2 | Video tracking (ByteTrack) + longer clips | GPU or ONNX optimization |
 | 3 (Days 8–14) | BLIP scene captioning, cross-modal timeline | GPU |

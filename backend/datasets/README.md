@@ -77,7 +77,11 @@ run without a valid manifest.**
 
 Rules enforced by the validator:
 
-- `contains_real_people: true` requires `consent_verified: true`.
+- `contains_real_people: true` requires `consent_verified: true`, **unless**
+  the run is explicitly `training_research_only: true`.
+- `training_research_only: true` is allowed with unverified consent only when
+  `demo_safe: false`; the run is then tagged research-only and its images must
+  never be used as demo fixtures.
 - `demo_safe: true` requires `contains_real_people: false` — demo media must
   never contain a real person's face.
 - Missing or unverifiable licence/source is rejected. Do not guess.

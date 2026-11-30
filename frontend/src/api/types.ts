@@ -116,6 +116,16 @@ export interface ResultMetrics {
     duration_s?: number;
     frames_sampled?: number;
     provenance_note?: string;
+    profile_released?: boolean;
+    profile?: {
+      display_name?: string;
+      details?: Record<string, unknown>;
+      disclaimer?: string;
+    } | null;
+    analyses?: Record<
+      string,
+      { status?: string; score?: number | null; faces_detected?: number }
+    >;
   };
   limitations: string[];
   warnings: string[];
@@ -169,9 +179,9 @@ export interface ReportInfo {
 }
 
 export const MODULES_BY_MODALITY: Record<Modality, string[]> = {
-  IMAGE: ["image_verify", "face_match"],
-  VIDEO: ["video_scan"],
-  AUDIO: ["audio_scan"],
+  IMAGE: ["image_verify", "face_match", "identity_match"],
+  VIDEO: ["video_scan", "identity_match"],
+  AUDIO: ["audio_scan", "identity_match"],
   DNA: ["genetic_screen"],
   DOC: [],
 };
@@ -182,4 +192,5 @@ export const MODULE_LABELS: Record<string, string> = {
   video_scan: "Video scan",
   audio_scan: "Audio screening",
   genetic_screen: "Genetic screen",
+  identity_match: "Enrolled identity (demo)",
 };

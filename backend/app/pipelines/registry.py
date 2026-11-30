@@ -18,6 +18,7 @@ _MODULES = {
     "video_scan": "video_scan",
     "audio_scan": "audio_scan",
     "genetic_screen": "genetic_screen",
+    "identity_match": "identity_match",
 }
 
 
