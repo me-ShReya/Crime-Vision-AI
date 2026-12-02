@@ -1,0 +1,163 @@
+# Scalable, CPU-only forensic deployment.
+#
+#   docker compose up -d --build
+#   docker compose up -d --build --scale worker=2 --scale api=2 --scale stream=2
+#   docker compose --profile demo run --rm seed
+#
+# Browser access is through the nginx gateway on CV_API_PORT (default 8000).
+#
+# The host must provision backend/weights once before first inference. The
+# evidence vault is a shared named volume so every replica reads the same
+# immutable originals and derived artifacts.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: crimevision
+      POSTGRES_USER: cv
+      POSTGRES_PASSWORD: ${CV_POSTGRES_PASSWORD:-cv-local-dev}
+    volumes:
+      - cv-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cv -d crimevision"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - cv-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  init:
+    build: .
+    command: ["python", "-c", "from app.db import init_db; init_db(); print('schema ready')"]
+    environment: &app-env
+      CV_DATABASE_URL: "postgresql://cv:${CV_POSTGRES_PASSWORD:-cv-local-dev}@postgres:5432/crimevision"
+      CV_REDIS_URL: "redis://redis:6379/0"
+      CV_REDIS_STREAM: "crimevision.jobs"
+      CV_REDIS_GROUP: "crimevision-workers"
+      CV_DEPLOYMENT_MODE: "distributed"
+      CV_JWT_SECRET: "${CV_JWT_SECRET:-change-me-to-a-unique-32-byte-secret}"
+      CV_WEIGHTS_DIR: "/app/backend/weights"
+      CV_VAULT_DIR: "/app/backend/evidence_vault"
+    volumes: &app-volumes
+      - ./backend/weights:/app/backend/weights
+      - cv-vault:/app/backend/evidence_vault
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *app-env
+      CV_WORKER_ENABLED: "false"
+      CV_WORKER_THREADS: "1"
+    volumes: *app-volumes
+    expose:
+      - "8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  stream:
+    build: .
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *app-env
+      CV_WORKER_ENABLED: "false"
+      CV_WORKER_THREADS: "1"
+    volumes: *app-volumes
+    expose:
+      - "8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  gateway:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "${CV_API_PORT:-8000}:8000"
+    depends_on:
+      api:
+        condition: service_started
+      stream:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8000/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker_service"]
+    environment:
+      <<: *app-env
+      CV_WORKER_ENABLED: "true"
+      CV_WORKER_THREADS: "${CV_WORKER_THREADS:-2}"
+      CV_WORKER_ID: "worker"
+    volumes: *app-volumes
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # The worker is not an HTTP service; disable any inherited image check.
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  seed:
+    build: .
+    profiles: ["demo"]
+    command: ["python", "backend/scripts/seed.py", "--no-analyze"]
+    environment: *app-env
+    volumes: *app-volumes
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+volumes:
+  cv-postgres:
+  cv-redis:
+  cv-vault:

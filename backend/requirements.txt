@@ -1,0 +1,47 @@
+# Crime Vision AI — backend dependencies
+#
+# Target: Python 3.11, Windows, CPU only.
+# Install:  python -m pip install -r backend/requirements.txt
+#
+# Exact resolved versions are captured in requirements.lock.txt after a
+# verified install. Do not add version pins here without re-running
+# scripts/day0_install.ps1 and the smoke test.
+
+# --- Web layer -------------------------------------------------------------
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy
+psycopg[binary]>=3.1
+redis>=5.0
+pydantic>=2
+pydantic-settings
+PyJWT
+bcrypt
+python-dotenv
+
+# --- Vision ----------------------------------------------------------------
+# Windows wheels on PyPI are CPU-only; no index URL required.
+torch
+torchvision
+torchaudio
+opencv-python
+pillow
+# numpy 2.x is required by opencv 5.x and scipy 1.18; the old "<2" pin
+# is obsolete and breaks resolution.
+numpy>=2.0,<2.8
+
+# --- Models ----------------------------------------------------------------
+insightface
+onnxruntime
+faster-whisper
+ultralytics
+transformers
+speechbrain
+
+# --- Output and tests ------------------------------------------------------
+reportlab
+# Charts in the genetic screen and the PDF dossier.
+matplotlib
+pytest
+httpx

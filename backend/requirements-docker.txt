@@ -1,0 +1,26 @@
+# Container dependencies excluding torch/torchvision/torchaudio, which are
+# installed from the CPU-only PyTorch wheel index in the Dockerfile.
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy
+psycopg[binary]>=3.1
+redis>=5.0
+pydantic>=2
+pydantic-settings
+PyJWT
+bcrypt
+python-dotenv
+opencv-python-headless
+pillow
+numpy>=2.0,<2.8
+insightface
+onnxruntime
+faster-whisper
+ultralytics
+transformers
+speechbrain
+reportlab
+matplotlib
+pytest
+httpx

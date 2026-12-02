@@ -1,0 +1,11 @@
+{
+  "source": "Kaggle: <exact dataset slug>",
+  "license": "<exact licence from the dataset page - do not guess>",
+  "url": "https://www.kaggle.com/datasets/<owner>/<slug>",
+  "retrieved_at": "2026-11-29",
+  "contains_real_people": true,
+  "consent_verified": false,
+  "training_research_only": false,
+  "demo_safe": false,
+  "notes": "Training input only. Not used in demo media. Set training_research_only=true only for unverified-consent research data; that forbids demo_safe."
+}
