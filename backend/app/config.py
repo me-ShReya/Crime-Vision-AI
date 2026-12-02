@@ -142,7 +142,7 @@ class Settings(BaseSettings):
 
     # --- auth ---
     jwt_expiry_hours: int = 8
-    jwt_secret: str = "change-me-in-env"
+    jwt_secret: str = "change-me-to-a-unique-32-byte-secret"
 
 
 settings = Settings()

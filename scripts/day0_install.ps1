@@ -48,7 +48,8 @@ Invoke-Stage -Name 'web layer' -Packages @(
 
 Invoke-Stage -Name 'torch (CPU)' -Packages @(
     'torch',
-    'torchvision'
+    'torchvision',
+    'torchaudio'
 )
 
 Invoke-Stage -Name 'imaging' -Packages @(
@@ -76,7 +77,7 @@ Write-Host "=== verification ===" -ForegroundColor Cyan
 & $py -c @"
 import importlib
 mods = ['fastapi','uvicorn','sqlalchemy','pydantic','jwt','bcrypt',
-        'torch','torchvision','cv2','numpy','PIL',
+        'torch','torchvision','torchaudio','cv2','numpy','PIL',
         'insightface','onnxruntime','faster_whisper','ultralytics','transformers',
         'speechbrain','reportlab','pytest','httpx']
 bad = []

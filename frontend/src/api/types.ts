@@ -1,4 +1,9 @@
 export type Role = "ADMIN" | "EXAMINER";
+
+/** Human-facing role label. The stored role stays EXAMINER for compatibility. */
+export function roleLabel(role: Role): string {
+  return role === "EXAMINER" ? "Builder" : role;
+}
 export type CaseStatus = "OPEN" | "UNDER_REVIEW" | "CLOSED";
 export type Modality = "IMAGE" | "VIDEO" | "AUDIO" | "DNA" | "DOC";
 export type JobStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
@@ -268,4 +273,20 @@ export interface DeploymentInfo {
   worker_id: string;
   shared_vault: boolean;
   disclaimer: string;
+}
+
+export interface HealthOut {
+  status: "ok" | "degraded";
+  database: boolean;
+  vault_writable: boolean;
+  queue_depth: number;
+  demo_mode: string;
+  version: string;
+}
+
+export interface ModelWeightsStatus {
+  [name: string]: {
+    present: boolean;
+    size_mb: number;
+  };
 }

@@ -160,6 +160,23 @@ def test_case_chat_is_grounded_and_labelled(client, examiner, monkeypatch) -> No
     assert body["sources"][0]["evidence_id"] == 1
 
 
+def test_case_chat_reports_local_model_failure_as_503(
+    client, examiner, monkeypatch
+) -> None:
+    def broken_chat(question, context, history=None):
+        raise RuntimeError("torchaudio runtime is broken")
+
+    monkeypatch.setattr(intelligence, "chat_complete", broken_chat)
+    case = create_case(client, examiner)
+    response = client.post(
+        f"/api/cases/{case['id']}/chat",
+        json={"question": "What was observed?"},
+        headers=examiner,
+    )
+    assert response.status_code == 503, response.text
+    assert "local chat model" in response.json()["detail"].lower()
+
+
 def test_case_timeline_orders_events(client, examiner, monkeypatch) -> None:
     events = [
         {

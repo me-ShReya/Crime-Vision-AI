@@ -103,7 +103,7 @@ def generate_report(
         ],
         output_path=output,
         vault=storage.vault_root(),
-        generated_by=f"{user.name} ({user.role})",
+        generated_by=f"{user.name} ({'Builder' if user.role == 'EXAMINER' else user.role})",
     )
 
     audit.record(

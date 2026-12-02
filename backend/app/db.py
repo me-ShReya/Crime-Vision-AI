@@ -156,11 +156,32 @@ _POSTGRES_TRIGGERS = (
 )
 
 
+# Fixed application-level key so every process serialises schema bootstrap.
+# Compose starts init, api, and stream together; without this lock their
+# CREATE OR REPLACE FUNCTION calls can collide with "tuple concurrently
+# updated", even though each statement is individually idempotent.
+_BOOTSTRAP_LOCK_KEY = 7247947769701
+
+
 def init_db() -> None:
     from . import models  # noqa: F401  (register mappers before create_all)
 
-    Base.metadata.create_all(bind=engine)
     statements = _POSTGRES_TRIGGERS if _IS_POSTGRES else _SQLITE_TRIGGERS
+    if _IS_POSTGRES:
+        # Keep create_all and the trigger DDL in the same transaction as the
+        # advisory lock. Advisory xact locks are released on commit, so a
+        # second replica waits here instead of racing the first one.
+        with engine.begin() as connection:
+            connection.execute(
+                text("SELECT pg_advisory_xact_lock(:lock_key)"),
+                {"lock_key": _BOOTSTRAP_LOCK_KEY},
+            )
+            Base.metadata.create_all(bind=connection)
+            for statement in statements:
+                connection.execute(text(statement))
+        return
+
+    Base.metadata.create_all(bind=engine)
     with engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))

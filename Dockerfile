@@ -23,9 +23,22 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements-docker.txt /app/backend/requirements-docker.txt
+# transformers imports torchaudio while loading Qwen, and SpeechBrain uses it
+# for the 1:1 voice path. Install the CPU wheel explicitly; a PyPI torchaudio
+# wheel can link against CUDA 13 and make local chat fail at runtime with
+# "libcudart.so.13: cannot open shared object file".
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-        torch torchvision \
-    && pip install --no-cache-dir -r /app/backend/requirements-docker.txt
+        torch torchvision torchaudio \
+    && pip install --no-cache-dir -r /app/backend/requirements-docker.txt \
+    && python -c "import torch, torchvision, torchaudio; assert not torch.cuda.is_available(), 'CPU-only image expected'"
+
+# Runtime inference is local-only. Keep these below the dependency layer so
+# changing offline policy never invalidates the cached CPU wheel install.
+ENV HF_HOME=/app/backend/weights/hf \
+    HF_HUB_OFFLINE=1 \
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    HF_HUB_DISABLE_IMPLICIT_TOKEN=1 \
+    TRANSFORMERS_OFFLINE=1
 
 COPY backend/ /app/backend/
 COPY --from=frontend /ui/dist/ /app/frontend/dist/

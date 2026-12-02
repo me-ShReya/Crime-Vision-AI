@@ -217,6 +217,38 @@ host with independent replica counts. It does **not** make the system a
 production forensic platform: latency is unchanged, model validation is absent,
 and continuous real-time CCTV remains out of scope.
 
+## Local chat runtime fix (2026-12-01)
+
+Case chat returned HTTP 500 on the Docker deployment even though the browser was
+online. The API log showed the failure was local, not network-related:
+`transformers` imports `torchaudio` while loading Qwen, and the container had a
+PyPI `torchaudio` wheel linked against CUDA 13 (`libcudart.so.13`). The image is
+CPU-only, so the import aborted before any answer was generated.
+
+The fix installs `torch`, `torchvision`, and `torchaudio` together from the CPU
+PyTorch wheel index, then verifies `torch.cuda.is_available()` is false at build
+time. Qwen still loads with `local_files_only=True`; there is no cloud fallback.
+The 8 GB target also could not fit Qwen 0.5B in float32 alongside Docker,
+Postgres, the worker, and the browser, so chat weights load in bfloat16 with
+`low_cpu_mem_usage=True`. A cold first answer is slower than subsequent answers,
+but the model remains resident after loading.
+
+The container and `local_models.py` now also set `HF_HUB_OFFLINE`,
+`HF_HUB_DISABLE_TELEMETRY`, and `TRANSFORMERS_OFFLINE` before Transformers loads,
+so even Hugging Face's non-inference telemetry call is suppressed. A local-model
+failure returns HTTP 503 with a clear checkpoint/runtime message instead of an
+opaque 500. Verified end to end through nginx: login, case list, and a grounded
+Qwen answer with the decision-support disclaimer.
+
+Also cleaned in this pass: short JWT defaults that emitted
+`InsecureKeyLengthWarning`, transient Redis `XREADGROUP` timeouts being logged as
+full worker tracebacks, a Postgres `init_db()` race between the init/API/stream
+containers (now serialised by a fixed advisory transaction lock), stale nginx
+upstream IPs after a container recreate (now re-resolved through Docker DNS), and
+the login password field now has a keyboard-accessible show/hide control. Old
+failed jobs caused by the torchaudio fault were requeued after confirming they
+had no result rows.
+
 ## Blueprint explainer edition
 
 `BLUEPRINT.md` was rewritten as an as-built, evaluator-friendly guide rather

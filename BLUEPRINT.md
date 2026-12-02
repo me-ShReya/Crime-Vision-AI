@@ -315,7 +315,7 @@ case timeline / result inspector / WebSocket client
 | Language/vision models | Transformers, BLIP, Qwen2.5-0.5B-Instruct | Local image captions and grounded text answers | BLIP feeds `scene_describe`; Qwen feeds `text_scan`, chat, fusion |
 | Reports | ReportLab | Hash-stamped PDF dossier | Reads database state; writes artifact to vault |
 | Tests | pytest, httpx | API, integrity, module, deployment, and recovery checks | Runs without loading heavy models where possible |
-| Packaging | Docker Compose, multi-stage Dockerfile, CPU PyTorch wheels | Reproducible local and multi-replica deployment | Builds React assets, installs CPU backend, mounts shared vault/weights |
+| Packaging | Docker Compose, multi-stage Dockerfile, CPU PyTorch wheels | Reproducible local and multi-replica deployment | Builds React assets, installs CPU backend, mounts shared vault/weights, and forces Hugging Face offline mode at runtime |
 
 ### 5.2 Backend dependencies and why they exist
 
@@ -333,7 +333,7 @@ requirements are in `backend/requirements-docker.txt`.
 | `redis` | `>=5.0` | Redis Stream client for job notifications. |
 | `PyJWT`, `bcrypt` | `2.15.1`, `5.0.0` | Token creation and password hashing without deprecated wrappers. |
 | `python-multipart`, `python-dotenv` | `0.0.34`, `1.2.4` | Multipart uploads and local `.env` loading. |
-| `torch`, `torchvision` | `2.15.0`, `0.29.2` | CPU tensors for the image classifier, ECAPA voice model, and Transformers models. |
+| `torch`, `torchvision`, `torchaudio` | `2.15.0`, `0.29.2`, `2.11.1` | CPU tensors for the image classifier, ECAPA voice model, and Transformers/Qwen models. All three must come from the CPU wheel index so chat does not load CUDA libraries. |
 | `onnxruntime` | `1.32.0` | CPU execution for SCRFD, ArcFace, YOLO ONNX paths, and the weapon detector. |
 | `insightface` | `2.1` | Supplies the `buffalo_l` detector/embedder package interface. |
 | `opencv-python`, `pillow`, `numpy` | `5.1.0.95`, `13.0.0`, `2.4.6` | Image/video decode, pixel operations, crops, ELA, and plots. Containers use `opencv-python-headless`. |

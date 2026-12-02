@@ -28,7 +28,7 @@ from app.security import hash_password, sha256_file  # noqa: E402
 MEDIA = BACKEND / "fixtures" / "media"
 DNA = BACKEND / "fixtures" / "dna"
 
-EXAMINER = ("A. Mensah", "examiner@crimevision.local", "Demo#2026", "EXAMINER")
+EXAMINER = ("Shreya", "examiner@crimevision.local", "Demo#2026", "EXAMINER")
 ADMIN = ("R. Okafor", "admin@crimevision.local", "Demo#2026", "ADMIN")
 
 CASES = [
@@ -86,6 +86,10 @@ def ensure_user(db, name: str, email: str, password: str, role: str) -> User:
         db.add(user)
         db.flush()
         print(f"  user    {email} ({role})")
+    elif user.name != name:
+        user.name = name
+        db.flush()
+        print(f"  user    {email} renamed to {name}")
     return user
 
 

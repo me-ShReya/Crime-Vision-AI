@@ -83,7 +83,10 @@ def _redis():
                 import redis  # imported only in distributed mode
 
                 _redis_client = redis.from_url(
-                    settings.redis_url, decode_responses=True, socket_timeout=5
+                    settings.redis_url,
+                    decode_responses=True,
+                    socket_connect_timeout=5,
+                    socket_timeout=15,
                 )
     return _redis_client
 
@@ -210,6 +213,8 @@ def _distributed_loop() -> None:
     idle_since = 0.0
     import time
 
+    from redis.exceptions import TimeoutError as RedisTimeoutError
+
     while not _stop.is_set():
         try:
             _ensure_group()
@@ -232,6 +237,11 @@ def _distributed_loop() -> None:
             if time.monotonic() - idle_since > 5:
                 _scan_queued()
                 idle_since = time.monotonic()
+        except RedisTimeoutError:
+            # A blocked XREADGROUP can time out after a host sleep or Redis
+            # restart. It is transient; the durable QUEUED scan repairs it.
+            log.warning("Redis stream read timed out; retrying")
+            _stop.wait(0.5)
         except Exception:  # noqa: BLE001 - the loop must never die
             log.exception("distributed worker loop error")
             _stop.wait(1.0)

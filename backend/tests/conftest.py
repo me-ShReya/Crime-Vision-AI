@@ -21,7 +21,7 @@ _SCRATCH = Path(tempfile.mkdtemp(prefix="crimevision-tests-"))
 os.environ["CV_DB_PATH"] = str(_SCRATCH / "test.db")
 os.environ["CV_VAULT_DIR"] = str(_SCRATCH / "vault")
 os.environ["CV_WEIGHTS_DIR"] = str(_SCRATCH / "weights")
-os.environ["CV_JWT_SECRET"] = "test-only-secret"
+os.environ["CV_JWT_SECRET"] = "test-only-secret-at-least-32-bytes"
 os.environ["CV_JWT_EXPIRY_HOURS"] = "1"
 os.environ["CV_DEMO_MODE"] = "live"
 

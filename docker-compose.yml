@@ -47,7 +47,7 @@ services:
       CV_REDIS_STREAM: "crimevision.jobs"
       CV_REDIS_GROUP: "crimevision-workers"
       CV_DEPLOYMENT_MODE: "distributed"
-      CV_JWT_SECRET: "${CV_JWT_SECRET:-change-me-in-compose}"
+      CV_JWT_SECRET: "${CV_JWT_SECRET:-change-me-to-a-unique-32-byte-secret}"
       CV_WEIGHTS_DIR: "/app/backend/weights"
       CV_VAULT_DIR: "/app/backend/evidence_vault"
     volumes: &app-volumes

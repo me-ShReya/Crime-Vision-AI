@@ -1,5 +1,5 @@
-# Container dependencies excluding torch/torchvision, which are installed from
-# the CPU-only PyTorch wheel index in the Dockerfile.
+# Container dependencies excluding torch/torchvision/torchaudio, which are
+# installed from the CPU-only PyTorch wheel index in the Dockerfile.
 fastapi
 uvicorn[standard]
 python-multipart

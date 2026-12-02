@@ -7,10 +7,19 @@ missing, the module fails loudly instead of silently calling a hosted service.
 
 from __future__ import annotations
 
+import os
 import threading
 from pathlib import Path
 
 from ..config import settings
+
+# Model loading is always local-only. These defaults are set before Transformers
+# is imported so even hub telemetry cannot make a network request. Provisioning
+# scripts run before importing this module, so downloads remain possible.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 _CACHE = str(Path(settings.weights_dir) / "hf")
 _locks = {
@@ -65,11 +74,16 @@ def _load_chat():
         tokenizer = AutoTokenizer.from_pretrained(
             settings.chat_model, cache_dir=_CACHE, local_files_only=True
         )
+        # Qwen 0.5B in float32 is about 2 GB before activation overhead. On the
+        # 8 GB CPU-only target that competes with Docker, Postgres, the worker,
+        # and the browser, and previously failed with a Rust allocator error.
+        # bfloat16 halves the resident weights and is supported by CPU PyTorch.
         model = AutoModelForCausalLM.from_pretrained(
             settings.chat_model,
             cache_dir=_CACHE,
             local_files_only=True,
-            dtype=torch.float32,
+            dtype=torch.bfloat16,
+            low_cpu_mem_usage=True,
             device_map=None,
         )
         model.eval()

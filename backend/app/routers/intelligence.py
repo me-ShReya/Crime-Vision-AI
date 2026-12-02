@@ -11,6 +11,7 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 import time
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,7 @@ from ..schemas import (
 from ..security import decode_access_token
 
 router = APIRouter(tags=["intelligence"])
+log = logging.getLogger("crimevision.chat")
 
 DISCLAIMER = (
     "Decision support only. Outputs require review by a qualified examiner "
@@ -114,11 +116,23 @@ def case_chat(
 
     events = _case_context(db, case_id, payload.evidence_ids)
     started = time.perf_counter()
-    answer = chat_complete(
-        payload.question,
-        _digest(events),
-        [item.model_dump() for item in payload.history],
-    )
+    try:
+        answer = chat_complete(
+            payload.question,
+            _digest(events),
+            [item.model_dump() for item in payload.history],
+        )
+    except Exception as exc:  # noqa: BLE001 - return a useful local-model error
+        log.exception("local chat model failed for case %s", case_id)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The local chat model could not answer. Check that the Qwen "
+                "checkpoint is present under backend/weights/hf and that the "
+                "API container has the CPU PyTorch/torchaudio runtime. "
+                "No cloud fallback is used."
+            ),
+        ) from exc
     latency_ms = int((time.perf_counter() - started) * 1000)
     audit.record(
         db,

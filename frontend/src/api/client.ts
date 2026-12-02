@@ -8,7 +8,9 @@ import type {
   ChatResponse,
   DeploymentInfo,
   Evidence,
+  HealthOut,
   Job,
+  ModelWeightsStatus,
   ReportInfo,
   Result,
   SystemModel,
@@ -186,6 +188,10 @@ export const api = {
     }),
 
   deployment: () => request<DeploymentInfo>("/system/deployment"),
+
+  health: () => request<HealthOut>("/health"),
+
+  weights: () => request<ModelWeightsStatus>("/system/weights"),
 
   generateReport: (caseId: number) =>
     request<ReportInfo>(`/cases/${caseId}/report`, { method: "POST" }),

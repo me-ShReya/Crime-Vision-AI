@@ -24,6 +24,7 @@ python-dotenv
 # Windows wheels on PyPI are CPU-only; no index URL required.
 torch
 torchvision
+torchaudio
 opencv-python
 pillow
 # numpy 2.x is required by opencv 5.x and scipy 1.18; the old "<2" pin
