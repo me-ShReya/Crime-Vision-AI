@@ -1,13 +1,13 @@
-# Crime Vision AI
+﻿# Crime Vision AI
 
 Offline, CPU-only forensic **decision support** across five evidence modalities
-(image, video, audio, DNA, pasted text) and eleven registered analysis modules.
+(image, video, audio, DNA, pasted text) and twelve registered analysis modules.
 The core set covers image verification, 1:1 facial comparison, surveillance
 video, audio, and a genetic pigmentation screen; the extended set adds local
 scene captions, a coarse 3D layout sketch, pasted-note review, case-wide timeline
 and multimodal fusion, plus grounded case chat, frame-oriented CCTV analysis and
 configurable worker scaling. Every output is an investigative lead for a
-qualified examiner — not a verdict, not an identification, not admissible by
+qualified examiner â€” not a verdict, not an identification, not admissible by
 itself.
 
 ## Quick start (Windows)
@@ -33,7 +33,7 @@ Seed three demo cases with **real** pipeline output:
 .\backend\.venv\Scripts\python.exe backend\scripts\seed.py
 ```
 
-Login: `examiner@crimevision.local` / `Demo#2026` (or `admin@crimevision.local`).
+Login: `examiner@crimevision.local` / `Demo#2026`.
 
 ## Verification
 
@@ -41,7 +41,7 @@ Login: `examiner@crimevision.local` / `Demo#2026` (or `admin@crimevision.local`)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -q                         # 86 tests, no model loads
 cd ..
-.\backend\.venv\Scripts\python.exe backend\scripts\day0_gate.py  # 8 checkpoints + polarity (downloads once)
+.\backend\.venv\Scripts\python.exe backend\scripts\validate_models.py  # 8 checkpoints + polarity (downloads once)
 .\backend\.venv\Scripts\python.exe backend\scripts\smoke_test.py # 13 real module runs + PDF, ~207 s
 docker compose config --quiet                                   # distributed stack syntax
 ```
@@ -49,7 +49,7 @@ docker compose config --quiet                                   # distributed st
 Run `pytest` from `backend/` so its isolated scratch-database bootstrap is
 applied before application imports.
 
-`day0_gate.json` and `deepfake_selection.json` in `backend/weights/` are the
+`model_validation.json` and `deepfake_selection.json` in `backend/weights/` are the
 measurement record. `DECISIONS.md` explains every model choice and rejection.
 The gate provisions BLIP (`Salesforce/blip-image-captioning-base`, BSD-3-Clause)
 and Qwen (`Qwen/Qwen2.5-0.5B-Instruct`, Apache-2.0) into `backend/weights/hf/`
@@ -60,7 +60,7 @@ hosted service.
 
 | Operation | Measured |
 |---|---:|
-| SCRFD detect (1024²) | 792 ms |
+| SCRFD detect (1024Â²) | 792 ms |
 | Synthetic-image classify | 334 ms median |
 | YOLOv8n inference (640) | 975 ms |
 | Whisper `base` int8, 17.7 s speech | 4.12 s |
@@ -74,7 +74,7 @@ hosted service.
 No GPU is used or claimed. The classifier is
 `CodyNeo/glass_fine_tuned_deepfake_detection`, chosen at 4/4 on the fixture set.
 Latencies are from this CPU in a cold process unless marked warm; see
-`backend/weights/day0_gate.json` for the raw measurements.
+`backend/weights/model_validation.json` for the raw measurements.
 
 ## Integrity
 
@@ -103,6 +103,7 @@ Extended capabilities (all offline, all decision support):
 
 | Capability | Implementation | Honest limitation |
 |---|---|---|
+| Action and motion cues | Optical-flow motion scores plus object co-occurrence on sampled frames | Heuristic cues, not action recognition or intent assessment |
 | Scene description | Local BLIP captions for images and 8 sampled video frames | English-only; can omit or hallucinate detail |
 | Coarse 3D layout | YOLO detections projected onto a ground plane from an assumed camera | Heuristic, not photogrammetry or measurement |
 | Pasted text | Immutable DOC ingest + local Qwen summary and pattern extraction | Rules are strongest for Latin script; no person is identified |
@@ -115,7 +116,7 @@ Extended capabilities (all offline, all decision support):
 Deliberately absent: GPU inference, cloud LLM calls, 1:N face search, galleries,
 watchlists, real criminal-record lookup, continuous camera capture, and
 replay-mode fake results. An offline dataset drop zone and validator exist at
-`backend/datasets/` — see that folder's README.
+`backend/datasets/` â€” see that folder's README.
 
 The default `python`/SQLite path remains a single-machine deployment. For a
 multi-replica deployment, use `docker compose up -d --build` (see

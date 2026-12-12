@@ -1,4 +1,4 @@
-export type Role = "ADMIN" | "EXAMINER";
+﻿export type Role = "ADMIN" | "EXAMINER";
 
 /** Human-facing role label. The stored role stays EXAMINER for compatibility. */
 export function roleLabel(role: Role): string {
@@ -139,6 +139,8 @@ export interface ResultMetrics {
     correlations?: Record<string, unknown>[];
     requested_language?: string | null;
     translation_to_english?: boolean;
+    cue_counts?: Record<string, number>;
+    peak_motion_score?: number;
   };
   limitations: string[];
   warnings: string[];
@@ -193,7 +195,7 @@ export interface ReportInfo {
 
 export const MODULES_BY_MODALITY: Record<Modality, string[]> = {
   IMAGE: ["image_verify", "face_match", "identity_match", "scene_describe", "forensic_timeline", "evidence_fusion"],
-  VIDEO: ["video_scan", "identity_match", "scene_describe", "scene_3d", "forensic_timeline", "evidence_fusion"],
+  VIDEO: ["video_scan", "action_scan", "identity_match", "scene_describe", "scene_3d", "forensic_timeline", "evidence_fusion"],
   AUDIO: ["audio_scan", "identity_match", "forensic_timeline", "evidence_fusion"],
   DNA: ["genetic_screen", "forensic_timeline", "evidence_fusion"],
   DOC: ["text_scan", "forensic_timeline", "evidence_fusion"],
@@ -202,7 +204,8 @@ export const MODULES_BY_MODALITY: Record<Modality, string[]> = {
 export const MODULE_LABELS: Record<string, string> = {
   image_verify: "Image verification",
   face_match: "Facial comparison",
-  video_scan: "Video scan",
+  video_scan: "Object scan",
+  action_scan: "Action and motion cues",
   audio_scan: "Audio screening",
   genetic_screen: "Genetic screen",
   identity_match: "Enrolled identity (demo)",

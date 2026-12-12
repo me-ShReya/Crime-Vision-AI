@@ -51,6 +51,7 @@ KNOWN_MODULES = {
     "image_verify",
     "face_match",
     "video_scan",
+    "action_scan",
     "audio_scan",
     "genetic_screen",
     "identity_match",
@@ -312,6 +313,13 @@ def _result_summary(module: str, outputs: dict[str, Any]) -> str:
         else:
             first = captions[0] if captions else ""
         return f"captions={len(captions)}; first={_shorten(first, 220)}"
+    if module == "action_scan":
+        return (
+            f"label={outputs.get('label')}; "
+            f"peak_motion={outputs.get('peak_motion_score')}; "
+            f"cues={_shorten(outputs.get('cue_counts') or {}, 180)}; "
+            f"summary={_shorten(outputs.get('summary') or '', 180)}"
+        )
     if module == "text_scan":
         return (
             f"summary={_shorten(outputs.get('summary') or '', 220)}; "

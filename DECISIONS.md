@@ -28,7 +28,7 @@ capability decisions are dated 2026-11-30.
 
 ## Measured latency (Day 0 gate)
 
-Source: `backend/weights/day0_gate.json`, Python 3.11.9 / AMD64 / Intel
+Source: `backend/weights/model_validation.json`, Python 3.11.9 / AMD64 / Intel
 i7-8650U-class CPU. Cold start is paid once per process.
 
 | Operation | Measured |
@@ -177,7 +177,7 @@ contract before implementation.
 | Real-time CCTV | Token-authenticated `/api/ws/cctv/{case_id}` frames plus REST `/api/cctv/frames` | Frame-oriented, not continuous server capture. Frames are transient: only derived metadata and the frame SHA-256 are written. |
 | Scalable deployment | Initially a `CV_WORKER_THREADS` pool; replaced by Postgres + Redis Streams + replicaable services in the Docker Compose deployment | CPU-only scale-out. SQLite/in-process mode remains for development; true multi-replica deployment requires Postgres and Redis. See the 2026-11-30 deployment section below. |
 
-Both checkpoints are provisioned once by `day0_gate.py` and never fetched at
+Both checkpoints are provisioned once by `validate_models.py` and never fetched at
 runtime. The gate now records 8 sections with `failures: none`; the smoke test
 runs 13 modules plus a PDF in 207 s on the final verification run. Unit tests
 are now 86 and load no model. The orchestration changes were validated by the

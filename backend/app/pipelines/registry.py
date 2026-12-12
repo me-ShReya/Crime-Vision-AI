@@ -16,6 +16,7 @@ _MODULES = {
     "image_verify": "image_verify",
     "face_match": "face_match",
     "video_scan": "video_scan",
+    "action_scan": "action_scan",
     "audio_scan": "audio_scan",
     "genetic_screen": "genetic_screen",
     "identity_match": "identity_match",

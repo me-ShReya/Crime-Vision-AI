@@ -36,7 +36,7 @@ Browser ──> gateway (nginx, host :8000)
 - **Stream replicas** handle CCTV REST/WebSocket traffic and keep inference off
   the async event loop. They share the same vault and YOLO lock discipline.
 - **Weights** are mounted from `backend/weights`; they must be provisioned once
-  with `backend/scripts/day0_gate.py` before first inference.
+  with `backend/scripts/validate_models.py` before first inference.
 
 ## Prerequisites
 

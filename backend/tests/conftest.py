@@ -59,7 +59,7 @@ def db():
 def _users(_schema) -> None:
     with SessionLocal() as session:
         for name, email, role in (
-            ("Test Examiner", EXAMINER_EMAIL, "EXAMINER"),
+            ("Shreya", EXAMINER_EMAIL, "EXAMINER"),
             ("Test Admin", ADMIN_EMAIL, "ADMIN"),
         ):
             if session.query(User).filter(User.email == email).first() is None:
@@ -78,7 +78,7 @@ def _users(_schema) -> None:
 def client(monkeypatch):
     """API client with the inference queue disabled.
 
-    Model inference is covered by ``scripts/day0_gate.py``, which is a
+    Model inference is covered by ``scripts/validate_models.py``, which is a
     deliberate, measurable gate. Unit tests must not spend minutes loading
     torch to assert a status code.
     """

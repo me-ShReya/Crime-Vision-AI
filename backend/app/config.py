@@ -126,6 +126,7 @@ class Settings(BaseSettings):
         "image_verify": 180,
         "face_match": 180,
         "video_scan": 300,
+        "action_scan": 300,
         "audio_scan": 300,
         "genetic_screen": 60,
         "identity_match": 180,

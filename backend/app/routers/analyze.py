@@ -23,6 +23,7 @@ MODULE_MODALITIES: dict[str, tuple[str, ...]] = {
     "image_verify": ("IMAGE",),
     "face_match": ("IMAGE",),
     "video_scan": ("VIDEO",),
+    "action_scan": ("VIDEO",),
     "audio_scan": ("AUDIO",),
     "genetic_screen": ("DNA",),
     "identity_match": ("IMAGE", "VIDEO", "AUDIO"),

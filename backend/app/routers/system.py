@@ -46,6 +46,15 @@ INVENTORY = [
         ),
     },
     {
+        "module": "action_scan",
+        "name": "optical-flow-motion-cues + yolov8n-coco",
+        "provenance": "heuristic; pretrained",
+        "notes": (
+            "Heuristic motion and co-occurrence cues from sampled frames. "
+            "Not action recognition, not intent assessment."
+        ),
+    },
+    {
         "module": "audio_scan",
         "name": "faster-whisper-base-int8",
         "provenance": "pretrained",
@@ -101,7 +110,7 @@ INVENTORY = [
 
 
 def _measured_latency() -> dict[str, int]:
-    path = Path(settings.weights_dir) / "day0_gate.json"
+    path = Path(settings.weights_dir) / "model_validation.json"
     if not path.exists():
         return {}
     try:

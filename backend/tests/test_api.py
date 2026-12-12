@@ -289,6 +289,7 @@ def test_model_inventory_is_declared_honestly(client, examiner) -> None:
         "image_verify",
         "face_match",
         "video_scan",
+        "action_scan",
         "audio_scan",
         "genetic_screen",
         "identity_match",
@@ -299,5 +300,6 @@ def test_model_inventory_is_declared_honestly(client, examiner) -> None:
         "evidence_fusion",
     }
     assert modules["genetic_screen"]["provenance"] == "heuristic"
+    assert modules["action_scan"]["provenance"] in {"heuristic; pretrained", "heuristic"}
     assert all(item["device"] == "cpu" for item in modules.values())
     assert "1:N" not in json.dumps(modules["face_match"]).replace("no 1:N", "")

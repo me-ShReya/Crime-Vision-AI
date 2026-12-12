@@ -114,7 +114,7 @@ export default function Login() {
           </button>
 
           <p className="text-center font-mono text-[11px] text-slate-500">
-            Demo: examiner@crimevision.local · admin@crimevision.local
+            Demo: examiner@crimevision.local
             <br />
             Password: <span className="text-cyan-300">Demo#2026</span>
           </p>

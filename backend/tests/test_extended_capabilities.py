@@ -1,7 +1,7 @@
 """Tests for the extended offline capabilities.
 
 Heavyweight models are deliberately monkeypatched here: accuracy and latency
-are measured by ``scripts/day0_gate.py`` and the smoke test, not by unit tests.
+are measured by ``scripts/validate_models.py`` and the smoke test, not by unit tests.
 These tests protect the API surface, custody rules, and correlation logic.
 """
 

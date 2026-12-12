@@ -29,7 +29,6 @@ MEDIA = BACKEND / "fixtures" / "media"
 DNA = BACKEND / "fixtures" / "dna"
 
 EXAMINER = ("Shreya", "examiner@crimevision.local", "Demo#2026", "EXAMINER")
-ADMIN = ("R. Okafor", "admin@crimevision.local", "Demo#2026", "ADMIN")
 
 CASES = [
     {

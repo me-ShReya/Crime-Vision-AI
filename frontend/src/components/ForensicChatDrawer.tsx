@@ -20,8 +20,8 @@ interface ForensicChatDrawerProps {
 }
 
 const SUGGESTED_PROMPTS = [
-  "What weapon or anomaly was detected?",
-  "Summarize the suspect verification results",
+  "Build a timeline of what happened in this case",
+  "Were there any action or motion cues in the video?",
   "Is there evidence of audio or image manipulation?",
   "What should the examiner review next?",
 ];
@@ -88,9 +88,8 @@ export default function ForensicChatDrawer({
             Forensic Copilot Ready {caseNumber ? `· ${caseNumber}` : ""}
           </p>
           <p className="mt-1">
-            Ask grounded follow-up questions about uploaded evidence, biometric
-            match scores, weapon detections, or audio transcripts. Answers are
-            strictly grounded in stored case results.
+            Ask follow-up questions about the evidence in this case. The reply is
+            based only on results already stored for the case.
           </p>
         </div>
       )}
@@ -149,7 +148,7 @@ export default function ForensicChatDrawer({
             className="btn-ghost !py-1 !text-[11px]"
           >
             <MessageSquareText className="h-3.5 w-3.5 text-cyan-300" />
-            Pop-Out Drawer
+            Open drawer
           </button>
         </div>
 
@@ -209,7 +208,7 @@ export default function ForensicChatDrawer({
         whileTap={{ scale: 0.96 }}
         type="button"
         onClick={() => setDrawerOpen((o) => !o)}
-        aria-label="Toggle Forensic AI Copilot"
+        aria-label="Toggle forensic copilot"
         className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full border border-cyan-400/50 bg-[#0F172A]/95 px-4 py-3 text-xs font-semibold text-cyan-200 shadow-[0_0_30px_rgba(6,182,212,0.3)] backdrop-blur-xl transition hover:border-cyan-300"
       >
         <Bot className="h-4 w-4 text-cyan-300" />
@@ -301,7 +300,7 @@ export default function ForensicChatDrawer({
                 </button>
               </div>
               <p className="mt-1.5 text-[10px] text-slate-500">
-                Offline local Qwen2.5 model · Decision support only.
+                Local model · Decision support only.
               </p>
             </div>
           </motion.aside>
