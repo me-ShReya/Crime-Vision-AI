@@ -1,7 +1,7 @@
-# Day 0 dependency install for Crime Vision AI
+# Python 3.11 environment setup for Crime Vision AI
 # Creates no files outside the project; installs only into backend\.venv
 #
-# Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\day0_install.ps1
+# Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_python311_env.ps1
 
 $ErrorActionPreference = 'Stop'
 

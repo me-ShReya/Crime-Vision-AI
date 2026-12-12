@@ -1,4 +1,4 @@
-# Decision log — Crime Vision AI
+# Decision log - Crime Vision AI
 
 Every choice below was made against a measured constraint on this machine, not
 against a vendor claim. The date is 2026-11-29 unless noted; the extended
@@ -21,12 +21,12 @@ capability decisions are dated 2026-11-30.
 | Face detection + embedding | InsightFace `buffalo_l`: SCRFD detector + ArcFace ResNet-50 (`w600k_r50`), 512-D | Detects the synthetic fixture (`det_score` 0.752). Same-image cosine 0.986, different-image cosine 0.077. |
 | Synthetic-image classifier | `CodyNeo/glass_fine_tuned_deepfake_detection` | Selected by `backend/scripts/pick_deepfake_model.py`: 4/4 correct, 334 ms median. Both StyleGAN portraits flagged (0.951 / 0.974); cat and car-park photos not (0.359 / 0.467). |
 | Rejected classifiers | `dima806/deepfake_vs_real_image_detection`, `Wvolf/ViT_Deepfake_Detection`, `prithivMLmods/open-deepfake-detection`, `prithivMLmods/Deep-Fake-Detector-v2-Model`, `Ateeqq/ai-vs-human-image-detector` | Mislabelled real photographs or the StyleGAN portraits; see `backend/weights/deepfake_eval.json` and `deepfake_selection.json`. |
-| Thresholds | synthetic ≥ 0.70, inconclusive 0.50; face match ≥ 0.50, inconclusive 0.35 | Synthetic scores 0.951/0.974 vs real 0.359/0.467. The 0.50–0.70 band is reported as inconclusive instead of being forced to a verdict. |
-| Object detection | YOLOv8n via ultralytics, CPU | Loads in 633 ms; 975 ms per 640px frame; 8 detections on the fixture. Only `scissors` and `baseball bat` are flagged — COCO has no `knife` or firearm class. |
+| Thresholds | synthetic  0.70, inconclusive 0.50; face match  0.50, inconclusive 0.35 | Synthetic scores 0.951/0.974 vs real 0.359/0.467. The 0.50-0.70 band is reported as inconclusive instead of being forced to a verdict. |
+| Object detection | YOLOv8n via ultralytics, CPU | Loads in 633 ms; 975 ms per 640px frame; 8 detections on the fixture. Only `scissors` and `baseball bat` are flagged - COCO has no `knife` or firearm class. |
 | Transcription | faster-whisper `base` int8 | 17.7 s of speech transcribed in 4.12 s, language `en` (p=0.999). Transcription only; the synthetic-audio score is a labelled spectral heuristic. |
 | Pigmentation screen | Additive effect-direction heuristic, `provenance=heuristic:hirisplex-effect-directions` | Not the published HIrisPlex-S coefficients. 41 markers parsed; `allele_count` is explicitly the count of the *light-associated* allele. |
 
-## Measured latency (Day 0 gate)
+## Measured latency (Model validation gate)
 
 Source: `backend/weights/model_validation.json`, Python 3.11.9 / AMD64 / Intel
 i7-8650U-class CPU. Cold start is paid once per process.
@@ -34,7 +34,7 @@ i7-8650U-class CPU. Cold start is paid once per process.
 | Operation | Measured |
 |---|---:|
 | SCRFD + ArcFace load | 5,608 ms |
-| SCRFD detect (1024²) | 792 ms |
+| SCRFD detect (1024) | 792 ms |
 | Classifier processor load | 4,462 ms |
 | Classifier model load | 1,982 ms |
 | Classifier inference | 334 ms median |
@@ -54,7 +54,7 @@ inference over all five fixtures plus a PDF):
 | `video_scan` | 3.65 s | `OBJECTS_DETECTED` |
 | `audio_scan` | 17.1 s | `TRANSCRIBED` |
 | `genetic_screen` | 0.75 s | `BLUE_EYES / BLOND_HAIR / VERY_PALE_SKIN` |
-| `report_pdf` | — | 11,480-byte hash-stamped PDF |
+| `report_pdf` | - | 11,480-byte hash-stamped PDF |
 
 The first `image_verify` call is slow because the classifier processor and
 weights are loaded on demand. Timings are stored on every result row in
@@ -112,7 +112,7 @@ training images, so licence, source URL and consent are all recorded as
 **unverified** and `demo_safe: false`.
 
 The CPU YOLOv8n trainer ran 25 epochs (~54 min, Intel i7-8550U). Held-out test:
-mAP50 **0.6583**, mAP50-95 0.502 versus a 0.40 gate — **PASS**. The checkpoint
+mAP50 **0.6583**, mAP50-95 0.502 versus a 0.40 gate - **PASS**. The checkpoint
 is only loaded when `metrics.json` records `gate.passed: true`; tests cover a
 saved checkpoint with missing/failed gate records being ignored. Detector output
 is decision support only: it never assesses intent and is not a validated
@@ -150,9 +150,9 @@ revocable consent:
   Visual C++ Build Tools, which are deliberately out of scope.
 - Demo thresholds: face 0.50 / 0.35, voice 0.50 / 0.35. These are demonstration
   settings, not calibrated forensic thresholds. Leave-one-out on the enrolled
-  subject's own references measured face 0.754–0.809 and voice 0.622–0.739;
-  unrelated synthetic faces scored −0.025–0.002 and unrelated speech
-  0.026–0.146. See `backend/identity/CALIBRATION.md`.
+  subject's own references measured face 0.754-0.809 and voice 0.622-0.739;
+  unrelated synthetic faces scored 0.025-0.002 and unrelated speech
+  0.026-0.146. See `backend/identity/CALIBRATION.md`.
 - The profile is **self-declared demo data** and is labelled "NOT an official
   criminal record". It is released only when every applicable channel verifies;
   an inconclusive or conflicting channel releases nothing.
@@ -170,7 +170,7 @@ contract before implementation.
 |---|---|---|
 | Scene description | Local `Salesforce/blip-image-captioning-base` (BSD-3-Clause), loaded directly through `BlipProcessor` / `BlipForConditionalGeneration` | Transformers 5 removed the `image-to-text` pipeline helper, so the processor/model classes are used explicitly. Cold caption 13.2 s; 8 sampled frames ~25 s. English-only; can omit or hallucinate detail. |
 | Case chat / text grounding | Local `Qwen/Qwen2.5-0.5B-Instruct` (Apache-2.0, safetensors only), `local_files_only=True`, grounded in a digest of stored case results | Cold answer 10.2 s; 29+ languages. No retrieval beyond the case, no cloud fallback, no identity or guilt claims. |
-| Coarse 3D layout | Monocular ground-plane projection from sampled YOLO detections, with an assumed 1.6 m camera and 60° FOV | Deliberately **not** photogrammetry, SfM or metrology. Class heights are coarse averages. Output is a labelled SVG sketch. No depth network was downloaded. |
+| Coarse 3D layout | Monocular ground-plane projection from sampled YOLO detections, with an assumed 1.6 m camera and 60 deg FOV | Deliberately **not** photogrammetry, SfM or metrology. Class heights are coarse averages. Output is a labelled SVG sketch. No depth network was downloaded. |
 | Pasted text | Ingest as immutable DOC evidence via `/api/cases/{id}/text`, then deterministic extraction plus a local Qwen summary | Same SHA-256 and audit path as file uploads. Extraction rules are pattern-based and Latin-script-biased; a script hint is reported rather than a language claim. |
 | Timeline / fusion | Deterministic indexes of completed results; 5 s proximity window and complementary-modality pairs; Qwen only phrases the brief | Links carry `confidence: null` and are labelled leads. No identity is merged across evidence. |
 | Multilingual audio | Expose `language` and `translate` analysis params on `audio_scan` | Whisper auto-detects by default; explicit language/English translation is available. No claim that every downstream module is multilingual. |
@@ -181,7 +181,7 @@ Both checkpoints are provisioned once by `validate_models.py` and never fetched 
 runtime. The gate now records 8 sections with `failures: none`; the smoke test
 runs 13 modules plus a PDF in 207 s on the final verification run. Unit tests
 are now 86 and load no model. The orchestration changes were validated by the
-full test suite, the Day 0 gate, the smoke test and the frontend
+full test suite, the Model validation gate, the smoke test and the frontend
 `tsc --noEmit && vite build`.
 
 ## Scalable deployment (2026-11-30, follow-up)
@@ -254,17 +254,12 @@ had no result rows.
 `BLUEPRINT.md` was rewritten as an as-built, evaluator-friendly guide rather
 than a historical delivery plan. It now includes a plain-language glossary,
 six architecture figures, a purpose-and-relationship map for every major
-technology, an eleven-module catalog, a shared-model architecture, evaluator
-questions, and explicit claim-discipline rules. The print-ready Explained
-edition keeps the filename `Crime-Vision-AI-Blueprint-v2.0.pdf` and supersedes
-the earlier plan-style v2.0 document. Two documentation inaccuracies found
-during this pass were also corrected: `face_match` emits `faces.a`/`faces.b`,
-and the spectral path uses a 48 kHz decoded signal while Whisper handles its
-own resampling.
+technology, a twelve-module catalog, a shared-model architecture, evaluator
+questions, and explicit claim-discipline rules. The blueprint and project documentation were also cleaned up to keep module names, model identifiers, and runtime behavior consistent with the codebase (including `face_match` output fields and the audio preprocessing path).
 
 ## References
 
-Verified: Tamer et al., *SciNexuses* 3:138–151, DOI 10.61356/j.scin.2026.3679;
+Verified: Tamer et al., *SciNexuses* 3:138-151, DOI 10.61356/j.scin.2026.3679;
 P. A. Rao (2026), DOI 10.69968/agph.2026.1861.320-330; SCRFD
 (arXiv:2105.04714). Unverifiable v1 citations were removed from
-`BLUEPRINT.md` §20 rather than guessed.
+`BLUEPRINT.md` 20 rather than guessed.

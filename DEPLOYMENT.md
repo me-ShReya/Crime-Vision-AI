@@ -8,17 +8,17 @@ product.
 ## Architecture
 
 ```
-Browser ──> gateway (nginx, host :8000)
-              ├──> api (replicas) ──> Postgres (custody, jobs, results, audit)
-              │                        ▲
-              │                        │ atomic claim (FOR UPDATE SKIP LOCKED)
-              └──> stream (replicas) ──┘
+Browser > gateway (nginx, host :8000)
+              > api (replicas) > Postgres (custody, jobs, results, audit)
+                                      
+                                       atomic claim (FOR UPDATE SKIP LOCKED)
+              > stream (replicas) 
                      CCTV fast-batch / WebSocket frames
 
                              Redis Stream notifications
-                                      │
+                                      
                                  worker (replicas)
-                                      │
+                                      
                         shared evidence vault + model cache
 ```
 
@@ -135,7 +135,7 @@ not included.
 
 ## Limits
 
-- CPU inference latency is unchanged by adding replicas. BLIP captions, Qwen
+- CPU inference latency is unchanged by adding replicas. BLIP image captions (Salesforce/blip-image-captioning-base, local), Qwen
   chat, and fusion remain multi-second operations.
 - Each worker process holds its own model singletons. Multiple replicas
   duplicate model memory; this is deliberate CPU scale-out, not GPU offload.

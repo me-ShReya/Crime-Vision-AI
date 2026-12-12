@@ -9,7 +9,6 @@ with a cover page, two-pass Table of Contents page numbering, and running page f
 from __future__ import annotations
 
 import asyncio
-import datetime as dt
 import html
 import re
 import sys
@@ -26,9 +25,9 @@ BUILD = ROOT / "build" / "doc_pdf"
 OUT = ROOT / "Crime-Vision-AI-Documentation.pdf"
 
 TITLE = "Crime Vision AI"
-SUBTITLE = "Project Documentation & Implementation Guide"
-EDITION = "Complete Architecture, Milestones, Workflows & Web Interface Reference"
-VERSION = "Final Documentation Edition"
+SUBTITLE = "Multimodal forensic analysis platform"
+EDITION = "Project overview, architecture, workflow, and interface guide"
+VERSION = "Project documentation"
 AUTHOR = "Crime Vision AI Project"
 
 # --------------------------------------------------------------------------
@@ -588,14 +587,12 @@ FOOTER = """
 
 
 def build_cover() -> str:
-    today = dt.date.today().strftime("%d %B %Y")
     rows = [
         ("Scope", "Complete Project Description, Scenarios, Architecture, 5 Milestones & Web UI"),
         ("Runtime Model", "CPU-only · Self-hosted local models · Zero external cloud inference"),
         ("Custody Model", "Hash-first SHA-256 ingest · Read-only vault · Append-only audit triggers"),
         ("Modules", "11 registered specialist pipelines + grounded Qwen2.5 chat + fast-batch CCTV"),
         ("Deployment", "Local SQLite WAL mode & multi-replica Docker Compose (Nginx/Postgres/Redis)"),
-        ("Generated", today),
     ]
     rows_html = "".join(
         f"<tr><th>{html.escape(k)}</th><td>{html.escape(v)}</td></tr>"

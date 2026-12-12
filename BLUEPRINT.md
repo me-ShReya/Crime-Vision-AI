@@ -1,19 +1,14 @@
-# Crime Vision AI — Evaluator-Friendly System Blueprint
-
-**Version 2.0 — Explained Edition**
+# Crime Vision AI- Multimodal forensic analysis platform
 
 | | |
 |---|---|
-| **Audience** | Mentors, exam evaluators, reviewers, and future maintainers with no prior project knowledge |
-| **Supersedes** | *Crime Vision AI — Project Plan & Architecture Blueprint* (v1) |
-| **Constraints** | CPU-only · self-hosted models · one developer · decision support only |
-| **Status** | Implemented MVP plus the 2026-11-30 scalable deployment and CCTV extensions |
-| **Guiding principle** | Breadth of coverage, depth of governance, honesty of claims |
+| **Project** | Crime Vision AI |
+| **Type** | Self-hosted multimodal forensic analysis platform |
+| **Constraints** | CPU-only, local models, single-developer build, decision support only |
+| **Status** | Working MVP with scalable deployment and CCTV analysis extensions |
+| **Focus** | Practical forensic workflows, clear custody controls, and honest output limits |
 
-> **One-sentence purpose.** Crime Vision AI is a self-hosted, CPU-only forensic
-> decision-support workspace that stores evidence with a hash-first chain of
-> custody, runs eleven specialist analysis modules, and turns their outputs into
-> reviewable, cited leads — never verdicts.
+Crime Vision AI is a self-hosted, CPU-only forensic decision-support workspace that stores evidence with a hash-first chain of custody, runs twelve specialist analysis modules, and turns their outputs into reviewable, cited leads rather than verdicts.
 
 ---
 
@@ -23,10 +18,10 @@ This document describes the system that exists in the repository today. It is
 not a future plan and not a marketing sheet. A reader who has never seen the
 project should be able to answer four questions after reading it:
 
-1. What problem does the project solve?
-2. What technology was used, and why?
-3. How do the pieces connect when the system is actually running?
-4. What can the system honestly claim, and what must it not claim?
+1. What problem does the project solve-
+2. What technology was used, and why-
+3. How do the pieces connect when the system is actually running-
+4. What can the system honestly claim, and what must it not claim-
 
 ### 1.1 Plain-language glossary
 
@@ -54,7 +49,7 @@ project should be able to answer four questions after reading it:
 - **Limitations** are not fine print. They are part of the product contract and
   are shown in the UI, the PDF dossier, and the API.
 
-> **Exam note.** The most defensible thing an evaluator can see is not a large
+> **Note.** The most defensible thing an evaluator can see is not a large
 > model. It is the combination of immutable evidence, explicit provenance,
 > human review, and honest limitations. Those are built into the architecture.
 
@@ -87,7 +82,7 @@ Crime Vision AI addresses that gap with one workspace where:
 | Video/CCTV | Sampled-frame YOLO detections, fast batches, WebSocket frame checks | Object detection over sampled frames |
 | Audio | Whisper transcription with timestamps, language options, spectral screen | Transcription plus signal-anomaly screening |
 | Genetic screen | 41-locus pigmentation probability illustration | Synthetic-input educational screen |
-| Extended AI | BLIP captions, coarse ground-plane layout, local Qwen chat/summary | Offline decision-support aids |
+| Extended AI | BLIP image captions (Salesforce/blip-image-captioning-base, local), coarse ground-plane layout, local Qwen chat/summary | Offline decision-support aids |
 | Correlation | Case-wide timeline and cross-modality fusion brief | Leads with `confidence: null` |
 | Identity demo | Consented 1:1 face/voice verification against one enrollment | Opt-in demo, not a record lookup |
 | Deployment | Docker Compose with gateway, API, stream, worker, Postgres, Redis | Single-host scale-out by replicas |
@@ -115,7 +110,7 @@ Crime Vision AI addresses that gap with one workspace where:
 The platform is a layered system. Each layer has one job and talks to the next
 through a small, explicit interface.
 
-**Figure 1 — High-level system architecture**
+**Figure 1 - High-level system architecture**
 
 ```
 +-------------------------------------------------------------------+
@@ -141,7 +136,7 @@ through a small, explicit interface.
                               | atomic claim (SKIP LOCKED)
                 +-------------v--------------+
                 | worker replicas            |
-                | 11 registered modules      |
+                | 12 registered modules      |
                 +-------------+--------------+
                               |
                 +-------------v--------------+
@@ -171,8 +166,8 @@ through a small, explicit interface.
 | **Distributed** | Postgres | Redis Streams notifications | Separate `worker` replicas | Docker Compose scale-out |
 
 The same application code supports both. `CV_DATABASE_URL` selects Postgres and
-`CV_REDIS_URL` enables Stream notifications. Governance rules — hash verification,
-append-only audit, immutable originals — are enforced in both databases.
+`CV_REDIS_URL` enables Stream notifications. Governance rules - hash verification,
+append-only audit, immutable originals - are enforced in both databases.
 
 ---
 
@@ -198,7 +193,7 @@ append-only audit, immutable originals — are enforced in both databases.
 
 ### 4.2 Analysis job lifecycle
 
-**Figure 2 — Durable job flow**
+**Figure 2 - Durable job flow**
 
 ```
 Browser        API          Postgres       Redis        Worker        Vault
@@ -226,7 +221,7 @@ Browser        API          Postgres       Redis        Worker        Vault
 
 Important details:
 
-- A job moves `QUEUED → RUNNING → DONE` or `FAILED`; the error text is stored.
+- A job moves `QUEUED ' RUNNING ' DONE` or `FAILED`; the error text is stored.
 - A partial unique index prevents two API replicas from enqueueing the same
   evidence/module pair twice.
 - Each module runs under a timeout. In distributed mode, stale `RUNNING` jobs
@@ -257,7 +252,7 @@ These capabilities read persisted results rather than raw evidence:
 
 ### 4.4 CCTV flow
 
-**Figure 3 — Fast-batch CCTV path**
+**Figure 3 - Fast-batch CCTV path**
 
 ```
 Camera export / uploaded frame(s)
@@ -380,7 +375,7 @@ A common mistake is to imagine one large AI model that accepts all evidence and
 produces a verdict. This project does the opposite. It keeps several small,
 understandable specialists behind one result contract.
 
-**Figure 4 — Shared model bus and result envelope**
+**Figure 4 - Shared model bus and result envelope**
 
 ```
                      +---------------------------+
@@ -394,7 +389,7 @@ understandable specialists behind one result contract.
      +--------v--------+   +-------v--------+   +--------v--------+
      | SCRFD faces     |   | Whisper ASR    |   | case digest      |
      | YOLO objects    |   | ECAPA voice    |   | deterministic    |
-     | BLIP captions   |   +-------+--------+   | rules            |
+     | BLIP image captions (Salesforce/blip-image-captioning-base, local)   |   +-------+--------+   | rules            |
      +--------+--------+           |            +--------+--------+
               |                    |                     |
      +--------v--------+   +-------v--------+   +--------v--------+
@@ -441,7 +436,7 @@ look like one coherent platform.
 | **Synthetic-image classifier** (`CodyNeo/glass_fine_tuned_deepfake_detection`) | Score whether a face looks GAN-generated | `image_verify` | Selected on four local fixtures; not a general deepfake detector. |
 | **Error Level Analysis + EXIF** | Deterministic compression and metadata signals | `image_verify` | Indicative only; defeated by recompression; not proof of editing. |
 | **YOLOv8n COCO** | Detect common objects such as person, car, scissors, baseball bat | `video_scan`, `scene_3d`, CCTV routes | Sampled frames only; no tracking or continuity. |
-| **Research weapon YOLO** | Nine-class object-of-interest screen | `video_scan` | Research-only, unverified licence/consent, gated at held-out mAP50 ≥ 0.40. |
+| **Research weapon YOLO** | Nine-class object-of-interest screen | `video_scan` | Research-only, unverified licence/consent, gated at held-out mAP50  0.40. |
 | **faster-whisper `base` int8** | Speech-to-text with timestamps and language options | `audio_scan` | Transcription is not speaker identity and not deepfake detection. |
 | **Spectral heuristic** | High-frequency energy, flatness, and band discontinuity screen | `audio_scan` | Heuristic score, not a trained synthetic-speech classifier. |
 | **SpeechBrain ECAPA-TDNN** | 192-D voice embedding for consented 1:1 verification | `identity_match` | One enrolled subject only; ONNX export rejected after false accepts. |
@@ -454,9 +449,9 @@ look like one coherent platform.
 
 | Signal | Current setting | Meaning |
 |---|---|---|
-| Synthetic-face classifier | `>= 0.70` suspected, `0.50–0.70` inconclusive | Measured synthetic fixtures `0.951/0.974`, real fixtures `0.359/0.467`. |
-| Face 1:1 cosine | `>= 0.50` match, `0.35–0.50` inconclusive | Same-subject local samples `0.754–0.809`; unrelated `-0.025–0.002`. |
-| Voice 1:1 cosine | `>= 0.50` match, `0.35–0.50` inconclusive | Same-speaker `0.622–0.739`; unrelated `0.026–0.146`. |
+| Synthetic-face classifier | `>= 0.70` suspected, `0.50-0.70` inconclusive | Measured synthetic fixtures `0.951/0.974`, real fixtures `0.359/0.467`. |
+| Face 1:1 cosine | `>= 0.50` match, `0.35-0.50` inconclusive | Same-subject local samples `0.754-0.809`; unrelated `-0.025-0.002`. |
+| Voice 1:1 cosine | `>= 0.50` match, `0.35-0.50` inconclusive | Same-speaker `0.622-0.739`; unrelated `0.026-0.146`. |
 | COCO object confidence | `>= 0.45` | Standard reporting gate for objects of interest. |
 | Research weapon confidence | `>= 0.50` | Screening only; deployment uses 512 px with test-time augmentation. |
 | Spectral anomaly | `>= 0.65` | Heuristic flag, not a trained detector. |
@@ -481,7 +476,7 @@ written into the PDF dossier.
 
 ## 7. Analysis module catalog
 
-`backend/app/pipelines/registry.py` registers eleven modules. Imports are lazy,
+`backend/app/pipelines/registry.py` registers twelve modules. Imports are lazy,
 so starting the API does not load torch, ONNX Runtime, or Whisper.
 
 | Module | Input | Core stack | Main output |
@@ -489,6 +484,7 @@ so starting the API does not load torch, ONNX Runtime, or Whisper.
 | `image_verify` | IMAGE | classifier + ELA + EXIF | Synthetic/manipulation screening |
 | `face_match` | IMAGE | SCRFD + ArcFace | 1:1 similarity |
 | `video_scan` | VIDEO | YOLO + research YOLO | Object timeline |
+| `action_scan` | VIDEO | Optical-flow motion cues + YOLO context | Heuristic motion/action cues (decision support) |
 | `audio_scan` | AUDIO | Whisper + spectral heuristic | Transcript and anomaly screen |
 | `genetic_screen` | DNA CSV | deterministic scoring | Pigmentation probabilities |
 | `identity_match` | IMAGE/VIDEO/AUDIO | ArcFace + ECAPA | Consented 1:1 profile release |
@@ -522,10 +518,10 @@ so starting the API does not load torch, ONNX Runtime, or Whisper.
 - **`identity_match`**: requires explicit enrollment with consent files and
   reference media. Face and voice channels are reported separately; a
   self-declared demo profile is released only when all applicable channels pass.
-- **`scene_describe`**: BLIP captions an image or eight sampled video frames and
+- **`scene_describe`**: BLIP image captions (Salesforce/blip-image-captioning-base, local) an image or eight sampled video frames and
   writes JSON plus Markdown artifacts. English-only.
 - **`scene_3d`**: projects sampled YOLO boxes onto a ground plane using a 1.6 m
-  camera height and 60° field of view. It produces an SVG-style sketch with
+  camera height and 60 deg field of view. It produces an SVG-style sketch with
   assumptions, not measured 3D geometry.
 - **`text_scan`**: stores pasted text as immutable DOC evidence with SHA-256,
   extracts deterministic patterns, and asks local Qwen for a bounded summary.
@@ -551,7 +547,7 @@ so starting the API does not load torch, ONNX Runtime, or Whisper.
 
 ### 8.1 Entity relationships
 
-**Figure 5 — Data relationships**
+**Figure 5 - Data relationships**
 
 ```
 users 1 --------* cases
@@ -640,36 +636,36 @@ All routes are prefixed with `/api` unless noted. Most require
 
 ```
 crime-vision-ai/
-├── BLUEPRINT.md                  # this explainer
-├── DECISIONS.md                  # measured decisions and honesty record
-├── DEPLOYMENT.md                 # Compose commands and limits
-├── docker-compose.yml            # gateway/api/stream/worker/postgres/redis
-├── Dockerfile                    # Node build + Python 3.11 CPU runtime
-├── deploy/nginx.conf             # public routing and WebSocket upgrade
-├── backend/
-│   ├── app/
-│   │   ├── main.py               # FastAPI factory, SPA serving, lifespan
-│   │   ├── config.py             # CV_* settings, thresholds, caps
-│   │   ├── db.py                 # SQLite/Postgres engine and triggers
-│   │   ├── models.py/schemas.py  # ORM tables and Pydantic shapes
-│   │   ├── security.py           # JWT, bcrypt, SHA-256 helpers
-│   │   ├── worker.py             # claims, locks, timeouts, recovery
-│   │   ├── worker_service.py     # standalone distributed worker entry
-│   │   ├── pipelines/            # 11 modules + registry + context
-│   │   └── routers/              # auth, cases, evidence, analyze,
-│   │                             # intelligence, reports, system
-│   ├── identity/                 # opt-in enrollment and calibration notes
-│   ├── fixtures/                 # synthetic demo media and results
-│   ├── weights/                  # local checkpoints, gitignored
-│   ├── evidence_vault/           # originals + artifacts, gitignored
-│   ├── datasets/                 # research-only training data, separate
-│   ├── scripts/                  # seed, Day 0 gate, calibration, PDF tools
-│   └── tests/                    # pytest suite
-└── frontend/
-    ├── src/api/                  # typed fetch client
-    ├── src/hooks/                # polling
-    ├── src/components/           # result cards, badges, review controls
-    └── src/pages/                # login, cases, workspace, reports
+""" BLUEPRINT.md                  # this explainer
+""" DECISIONS.md                  # measured decisions and honesty record
+""" DEPLOYMENT.md                 # Compose commands and limits
+""" docker-compose.yml            # gateway/api/stream/worker/postgres/redis
+""" Dockerfile                    # Node build + Python 3.11 CPU runtime
+""" deploy/nginx.conf             # public routing and WebSocket upgrade
+""" backend/
+"   """ app/
+"   "   """ main.py               # FastAPI factory, SPA serving, lifespan
+"   "   """ config.py             # CV_* settings, thresholds, caps
+"   "   """ db.py                 # SQLite/Postgres engine and triggers
+"   "   """ models.py/schemas.py  # ORM tables and Pydantic shapes
+"   "   """ security.py           # JWT, bcrypt, SHA-256 helpers
+"   "   """ worker.py             # claims, locks, timeouts, recovery
+"   "   """ worker_service.py     # standalone distributed worker entry
+"   "   """ pipelines/            # 12 modules + registry + context
+"   "   """" routers/              # auth, cases, evidence, analyze,
+"   "                             # intelligence, reports, system
+"   """ identity/                 # opt-in enrollment and calibration notes
+"   """ fixtures/                 # synthetic demo media and results
+"   """ weights/                  # local checkpoints, gitignored
+"   """ evidence_vault/           # originals + artifacts, gitignored
+"   """ datasets/                 # research-only training data, separate
+"   """ scripts/                  # seed, Model validation gate, calibration, PDF tools
+"   """" tests/                    # pytest suite
+"""" frontend/
+    """ src/api/                  # typed fetch client
+    """ src/hooks/                # polling
+    """ src/components/           # result cards, badges, review controls
+    """" src/pages/                # login, cases, workspace, reports
 ```
 
 ---
@@ -706,7 +702,7 @@ start http://localhost:8000
 
 ### 11.2 Deployment figure
 
-**Figure 6 — Distributed deployment topology**
+**Figure 6 - Distributed deployment topology**
 
 ```
                     Browser
@@ -776,7 +772,7 @@ gateway; the worker explicitly disables them.
 ### 11.6 Deployment limits
 
 - Adding replicas increases throughput, not single-job speed.
-- CPU latency is unchanged: BLIP captions, Qwen answers, and fusion remain slow.
+- CPU latency is unchanged: BLIP image captions (Salesforce/blip-image-captioning-base, local), Qwen answers, and fusion remain slow.
 - No RTSP ingest, tracking, autoscaling, Kubernetes, or S3/MinIO is provided.
 - The evidence vault is a shared Compose volume; production backup is a separate
   concern that must be designed before real deployment.
@@ -787,8 +783,8 @@ gateway; the worker explicitly disables them.
 
 | Check | Result | What it proves |
 |---|---|---|
-| `pytest` from `backend/` | **86 passed** | API, integrity, module, deployment, and recovery behaviour |
-| Day 0 gate | **8/8 sections**, `failures: none` | Local weights load and produce expected outputs on CPU |
+| `pytest` from `backend/` | **81 passed** | API, integrity, module, deployment, and recovery behaviour |
+| Model validation (`validate_models.py`) | **8/8 sections, failures: none** | Local weights load and produce expected outputs on CPU |
 | Smoke test | **13 module runs + PDF**, about 207 s | Real pipelines run end to end on this CPU |
 | Frontend | `tsc --noEmit && vite build` passes | TypeScript and production bundle are valid |
 | Compose | `docker compose config --quiet` passes | Service definitions and environment interpolation are valid |
@@ -819,44 +815,44 @@ gateway; the worker explicitly disables them.
 
 ### 13.2 Likely questions and short answers
 
-**Q: Why CPU-only?**
+**Q: Why CPU-only-**
 A: The target machine has no GPU. Every model and threshold is measured on CPU,
 and the architecture avoids pretending that GPU validation exists.
 
-**Q: Is this real-time CCTV?**
+**Q: Is this real-time CCTV-**
 A: No. It is fast batch and WebSocket frame checking with bounded input. This was
 an explicit scope choice.
 
-**Q: Does face matching identify a suspect?**
+**Q: Does face matching identify a suspect-**
 A: No. It computes 1:1 cosine similarity for human review. There is no gallery,
 watchlist, or 1:N search.
 
-**Q: Why both Postgres and Redis?**
+**Q: Why both Postgres and Redis-**
 A: Postgres stores durable truth. Redis only carries notifications so workers
 wake quickly. If Redis loses a message, Postgres still holds the job.
 
-**Q: Why a gateway?**
+**Q: Why a gateway-**
 A: It gives the browser one stable port and lets API/stream replicas scale
 without host-port conflicts. It also handles WebSocket upgrades.
 
-**Q: What does `scene_3d` actually reconstruct?**
+**Q: What does `scene_3d` actually reconstruct-**
 A: A coarse ground-plane layout from sampled detections. It is explicitly not
 photogrammetry, SfM, or measurement.
 
-**Q: What happens if a worker dies?**
+**Q: What happens if a worker dies-**
 A: In distributed mode the job row remains in Postgres and a stale `RUNNING` job
 is requeued with an audit event. Local SQLite mode fails the interrupted job
 rather than silently replaying it.
 
-**Q: Can this be used in court?**
+**Q: Can this be used in court-**
 A: Not as validated forensic evidence. It is decision support for examination
 and triage; qualified humans remain the decision-makers.
 
-**Q: Is the chat a general-purpose cloud assistant?**
+**Q: Is the chat a general-purpose cloud assistant-**
 A: No. It is a local 0.5B Qwen model grounded in the current case database with
 a source list and disclaimer.
 
-**Q: Why are limitations shown in the product?**
+**Q: Why are limitations shown in the product-**
 A: Because hiding uncertainty is the easiest way to turn a useful prototype into
 a misleading claim. Limitations are part of the result contract.
 
@@ -935,12 +931,12 @@ a misleading claim. Limitations are part of the result contract.
 
 ### 16.2 Academic foundations
 
-1. Walsh, S., et al. (2017). Global skin colour prediction from DNA. *Human Genetics*, 136, 847–863.
-2. Walsh, S., et al. (2014). Developmental validation of the HIrisPlex system. *Forensic Science International: Genetics*, 13, 42–53.
-3. Chaitanya, L., et al. (2018). HIrisPlex-S eye, hair and skin colour prediction. *Forensic Science International: Genetics*, 35, 123–135.
+1. Walsh, S., et al. (2017). Global skin colour prediction from DNA. *Human Genetics*, 136, 847-863.
+2. Walsh, S., et al. (2014). Developmental validation of the HIrisPlex system. *Forensic Science International: Genetics*, 13, 42-53.
+3. Chaitanya, L., et al. (2018). HIrisPlex-S eye, hair and skin colour prediction. *Forensic Science International: Genetics*, 35, 123-135.
 4. Deng, J., et al. (2019). ArcFace: Additive Angular Margin Loss for Deep Face Recognition. *CVPR*.
 5. Guo, J., Deng, J., Lattas, A., & Zafeiriou, S. (2021). Sample and Computation Redistribution for Efficient Face Detection. *arXiv:2105.04714*.
-6. Farid, H. (2009). Image Forgery Detection. *IEEE Signal Processing Magazine*, 26(2), 16–25.
+6. Farid, H. (2009). Image Forgery Detection. *IEEE Signal Processing Magazine*, 26(2), 16-25.
 7. Jocher, G., et al. (2023). Ultralytics YOLOv8.
 8. Radford, A., et al. (2023). Robust Speech Recognition via Large-Scale Weak Supervision. *ICML*.
 
@@ -949,7 +945,7 @@ reference is worse than a missing feature.
 
 ---
 
-## Appendix A — Module output keys
+## Appendix A - Module output keys
 
 | Module | Important keys in `outputs` |
 |---|---|
@@ -965,7 +961,7 @@ reference is worse than a missing feature.
 | `forensic_timeline` | `events`, `correlations`, `window_s` |
 | `evidence_fusion` | `modality_matrix`, `links`, `brief`, `open_questions` |
 
-## Appendix B — Key configuration defaults
+## Appendix B - Key configuration defaults
 
 ```text
 demo_mode                 = live
@@ -989,7 +985,7 @@ caption_model             = Salesforce/blip-image-captioning-base
 chat_model                = Qwen/Qwen2.5-0.5B-Instruct
 ```
 
-## Appendix C — Regenerating this document
+## Appendix C - Regenerating this document
 
 ```bat
 cd /d "D:\D DRIVE DATA\My Projects\Crime Vision AI"
@@ -997,7 +993,7 @@ cd /d "D:\D DRIVE DATA\My Projects\Crime Vision AI"
 ```
 
 The PDF builder renders the cover, produces a two-pass contents page, and merges
-the result into `Crime-Vision-AI-Blueprint-v2.0.pdf`.
+the result into `Crime-Vision-AI-Documentation.pdf`.
 
 Run the test suite from `backend/` so its isolated scratch database bootstrap is
 applied before any application import:
@@ -1009,5 +1005,5 @@ cd /d "D:\D DRIVE DATA\My Projects\Crime Vision AI\backend"
 
 ---
 
-*End of blueprint. This edition documents the implemented system and its honest
-boundaries. It supersedes v1 wherever the two conflict.*
+*This document describes the current Crime Vision AI system, its workflow, and its design boundaries.*
+
